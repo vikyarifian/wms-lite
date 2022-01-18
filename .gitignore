@@ -1,0 +1,5 @@
+wms-lite
+wms-lite.exe
+vendor/
+*.log
+.DS_Store
