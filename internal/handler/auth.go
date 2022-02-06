@@ -16,3 +16,10 @@ import (
 
 const sessionSecret = "corporate-secret-key-2022-wms-lite"
 
+func signSession(username string) string {
+	h := hmac.New(sha256.New, []byte(sessionSecret))
+	h.Write([]byte(username))
+	signature := hex.EncodeToString(h.Sum(nil))
+	return username + "." + signature
+}
+
