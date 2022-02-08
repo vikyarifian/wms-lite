@@ -39,3 +39,8 @@ func verifySession(signedValue string) (string, bool) {
 }
 
 // Handler orchestrates template rendering and handles corporate operational forms.
+type Handler struct {
+	svc *service.Service
+}
+
+// NewHandler returns a new Handler controller instance.
