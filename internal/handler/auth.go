@@ -23,3 +23,19 @@ func signSession(username string) string {
 	return username + "." + signature
 }
 
+func verifySession(signedValue string) (string, bool) {
+	parts := strings.SplitN(signedValue, ".", 2)
+	if len(parts) != 2 {
+		return "", false
+	}
+	username, signature := parts[0], parts[1]
+	h := hmac.New(sha256.New, []byte(sessionSecret))
+	h.Write([]byte(username))
+	expectedSig := hex.EncodeToString(h.Sum(nil))
+	if signature == expectedSig {
+		return username, true
+	}
+	return "", false
+}
+
+// Handler orchestrates template rendering and handles corporate operational forms.
