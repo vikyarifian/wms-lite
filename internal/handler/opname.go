@@ -86,3 +86,68 @@ func (h *Handler) Opname(w http.ResponseWriter, r *http.Request) {
 }
 
 // OpnameVerify logs physical count checks and computes real-time discrepancy parameters.
+func (h *Handler) OpnameVerify(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	_, err := h.GetSessionOperator(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	detailIDStr := r.FormValue("detail_id")
+	if detailIDStr == "" {
+		detailIDStr = r.URL.Query().Get("detail_id")
+		if detailIDStr == "" {
+			http.Error(w, "Missing detail ID", http.StatusBadRequest)
+			return
+		}
+	}
+
+	qtyFisikStr := r.FormValue("qty_fisik")
+
+	detailID, err := strconv.Atoi(detailIDStr)
+	if err != nil {
+		http.Error(w, "Invalid detail ID", http.StatusBadRequest)
+		return
+	}
+
+	qtyFisik, err := strconv.Atoi(qtyFisikStr)
+	if err != nil {
+		http.Error(w, "Invalid physical quantity", http.StatusBadRequest)
+		return
+	}
+
+	err = h.svc.VerifyOpnameDetail(detailID, qtyFisik)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	db := h.getDB()
+	var qtySistem, selisih int
+	err = db.QueryRow("SELECT qty_sistem, selisih FROM opname_details WHERE id = $1", detailID).Scan(&qtySistem, &selisih)
+	if err != nil {
+		http.Error(w, "Detail not found", http.StatusInternalServerError)
+		return
+	}
+
+	badgeClass := "text-slate-600 font-medium"
+	if selisih > 0 {
+		badgeClass = "text-green-600 font-bold"
+	} else if selisih < 0 {
+		badgeClass = "text-red-600 font-bold"
+	}
+
+	selisihStr := fmt.Sprintf("%d", selisih)
+	if selisih > 0 {
+		selisihStr = "+" + selisihStr
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(fmt.Sprintf(`<span class="%s">%s</span>`, badgeClass, selisihStr)))
+}
+
