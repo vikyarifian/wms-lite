@@ -44,3 +44,8 @@ type Handler struct {
 }
 
 // NewHandler returns a new Handler controller instance.
+func NewHandler(svc *service.Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+// GetSessionOperator parses incoming requests and returns the authenticated user's name.
