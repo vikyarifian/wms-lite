@@ -49,3 +49,16 @@ func NewHandler(svc *service.Service) *Handler {
 }
 
 // GetSessionOperator parses incoming requests and returns the authenticated user's name.
+func (h *Handler) GetSessionOperator(r *http.Request) (string, error) {
+	cookie, err := r.Cookie("session_operator")
+	if err != nil {
+		return "", err
+	}
+	username, ok := verifySession(cookie.Value)
+	if !ok {
+		return "", fmt.Errorf("invalid session signature")
+	}
+	return username, nil
+}
+
+// Login handles both rendering the login page and session cookie establishment.
