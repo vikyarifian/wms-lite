@@ -1,0 +1,88 @@
+package handler
+
+import (
+	"database/sql"
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"wms-lite/internal/repository"
+)
+
+// Opname handles stock opname sheet display, initiation, and final reconciliation workflows.
+func (h *Handler) Opname(w http.ResponseWriter, r *http.Request) {
+	operator, err := h.GetSessionOperator(r)
+	if err != nil || operator == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	if r.Method == http.MethodGet {
+		idStr := r.URL.Query().Get("id")
+		if idStr != "" {
+			id, err := strconv.Atoi(idStr)
+			if err != nil {
+				http.Error(w, "Invalid ID", http.StatusBadRequest)
+				return
+			}
+			h.renderOpnameDetail(w, r, id, operator)
+			return
+		}
+
+		h.renderOpnameList(w, r, operator)
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		action := r.FormValue("action")
+		if action == "create" {
+			whIDStr := r.FormValue("warehouse_id")
+			whID, err := strconv.Atoi(whIDStr)
+			if err != nil {
+				http.Redirect(w, r, "/opname?error=Invalid+Warehouse+ID", http.StatusSeeOther)
+				return
+			}
+
+			pic := r.FormValue("pic")
+			if pic == "" {
+				pic = operator
+			}
+
+			id, err := h.svc.CreateStockOpname(whID, pic)
+			if err != nil {
+				http.Redirect(w, r, "/opname?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+				return
+			}
+
+			http.Redirect(w, r, fmt.Sprintf("/opname?id=%d", id), http.StatusSeeOther)
+			return
+		} else if action == "reconcile" {
+			idStr := r.FormValue("opname_id")
+			id, err := strconv.Atoi(idStr)
+			if err != nil {
+				http.Redirect(w, r, "/opname?error=Invalid+Opname+ID", http.StatusSeeOther)
+				return
+			}
+
+			err = h.svc.ReconcileStockOpname(id, operator)
+			if err != nil {
+				http.Redirect(w, r, fmt.Sprintf("/opname?id=%d&error=%s", id, url.QueryEscape(err.Error())), http.StatusSeeOther)
+				return
+			}
+
+			http.Redirect(w, r, fmt.Sprintf("/opname?id=%d&success=Stock+opname+berhasil+direkonsiliasi+dan+stok+telah+disesuaikan", id), http.StatusSeeOther)
+			return
+		}
+
+		http.Error(w, "Unknown Action", http.StatusBadRequest)
+		return
+	}
+
+	http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+}
+
+// OpnameVerify logs physical count checks and computes real-time discrepancy parameters.
