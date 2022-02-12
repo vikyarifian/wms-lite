@@ -151,3 +151,37 @@ func (h *Handler) OpnameVerify(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(fmt.Sprintf(`<span class="%s">%s</span>`, badgeClass, selisihStr)))
 }
 
+func (h *Handler) renderOpnameList(w http.ResponseWriter, r *http.Request, operator string) {
+	whs, err := h.svc.GetWarehouses()
+	if err != nil {
+		http.Error(w, "Failed to get warehouses: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	ops, err := h.svc.GetStockOpnames()
+	if err != nil {
+		http.Error(w, "Failed to get stock opnames: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/opname_list.html")
+	if err != nil {
+		log.Printf("Warning: opname_list template missing, fallback raw HTML executed. Error: %v", err)
+		fallbackOpnameListHTML(w, whs, ops, operator, r.URL.Query().Get("success"), r.URL.Query().Get("error"))
+		return
+	}
+
+	data := map[string]interface{}{
+		"Warehouses": whs,
+		"Opnames":    ops,
+		"Operator":   operator,
+		"Success":    r.URL.Query().Get("success"),
+		"Error":      r.URL.Query().Get("error"),
+	}
+
+	err = tmpl.Execute(w, data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
