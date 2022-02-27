@@ -185,3 +185,37 @@ func (h *Handler) renderOpnameList(w http.ResponseWriter, r *http.Request, opera
 	}
 }
 
+func (h *Handler) renderOpnameDetail(w http.ResponseWriter, r *http.Request, id int, operator string) {
+	op, err := h.svc.GetStockOpnameByID(id)
+	if err != nil {
+		http.Error(w, "Failed to get stock opname: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	details, err := h.svc.GetOpnameDetails(id)
+	if err != nil {
+		http.Error(w, "Failed to get opname details: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/opname_detail.html")
+	if err != nil {
+		log.Printf("Warning: opname_detail template missing, fallback raw HTML executed. Error: %v", err)
+		fallbackOpnameDetailHTML(w, op, details, operator, r.URL.Query().Get("success"), r.URL.Query().Get("error"))
+		return
+	}
+
+	data := map[string]interface{}{
+		"Opname":   op,
+		"Details":  details,
+		"Operator": operator,
+		"Success":  r.URL.Query().Get("success"),
+		"Error":    r.URL.Query().Get("error"),
+	}
+
+	err = tmpl.Execute(w, data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
