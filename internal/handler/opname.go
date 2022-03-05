@@ -219,3 +219,22 @@ func (h *Handler) renderOpnameDetail(w http.ResponseWriter, r *http.Request, id 
 	}
 }
 
+func fallbackOpnameListHTML(w http.ResponseWriter, whs []repository.Warehouse, ops []repository.StockOpnameDetail, operator, success, errorVal string) {
+	t, err := template.New("opname_list").Parse(opnameListFallbackTemplate)
+	if err != nil {
+		http.Error(w, "Failed to parse fallback template: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Warehouses": whs,
+		"Opnames":    ops,
+		"Operator":   operator,
+		"Success":    success,
+		"Error":      errorVal,
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = t.Execute(w, data)
+}
+
