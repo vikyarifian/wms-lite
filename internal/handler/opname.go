@@ -278,3 +278,138 @@ func fallbackOpnameDetailHTML(w http.ResponseWriter, op *repository.StockOpnameD
 	_ = t.Execute(w, data)
 }
 
+const opnameListFallbackTemplate = `<!DOCTYPE html>
+<html lang="id">
+<head>
+	<meta charset="UTF-8">
+	<title>Stock Opname - WMS Lite</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<script src="https://unpkg.com/htmx.org@1.7.0"></script>
+</head>
+<body class="bg-slate-100 font-sans">
+	<div class="min-h-screen flex flex-col">
+		<!-- Navbar Header -->
+		<header class="bg-slate-800 text-white shadow-md px-6 py-4 flex justify-between items-center">
+			<div class="flex items-center space-x-4">
+				<h1 class="text-xl font-bold tracking-wider">WMS Lite</h1>
+				<span class="bg-slate-700 text-slate-300 text-xs px-2.5 py-1 rounded-md">Gudang Cabang</span>
+			</div>
+			<div class="flex items-center space-x-4">
+				<span class="text-sm text-slate-300">Operator: <strong>{{.Operator}}</strong></span>
+				<a href="/logout" class="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded transition">Keluar</a>
+			</div>
+		</header>
+
+		<!-- Main Area -->
+		<div class="flex-1 flex flex-col md:flex-row">
+			<!-- Sidebar -->
+			<nav class="w-full md:w-64 bg-white border-r border-slate-200 p-6 space-y-2 shrink-0">
+				<p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Menu Navigasi</p>
+				<a href="/" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Dashboard</a>
+				<a href="/warehouses" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Visualisasi Gudang</a>
+				<a href="/receiving" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Inbound (Receiving)</a>
+				<a href="/issuing/fifo-suggestion" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Outbound (FIFO Picking)</a>
+				<a href="/transfers" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Mutasi Antar Gudang</a>
+				<a href="/opname" class="flex items-center space-x-2 p-2 rounded-md bg-blue-50 text-blue-700 font-medium transition">Stock Opname</a>
+				<a href="/stock/search" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Pencarian Stok</a>
+				<a href="/reports/mutasi" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Laporan Harian</a>
+			</nav>
+
+			<!-- Content Window -->
+			<main class="flex-1 p-8">
+				{{if .Success}}
+				<div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-6">
+					<p class="font-bold">Sukses!</p>
+					<p>{{.Success}}</p>
+				</div>
+				{{end}}
+
+				{{if .Error}}
+				<div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
+					<p class="font-bold">Gagal!</p>
+					<p>{{.Error}}</p>
+				</div>
+				{{end}}
+
+				<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+					<!-- Left Column: Start Opname -->
+					<div class="bg-white rounded-lg shadow border border-slate-200 p-6 lg:col-span-1">
+						<h2 class="text-lg font-bold text-slate-800 mb-4">Mulai Stock Opname Baru</h2>
+						<form action="/opname" method="POST" class="space-y-4">
+							<input type="hidden" name="action" value="create">
+							
+							<div>
+								<label class="block text-sm font-semibold text-slate-700">Pilih Gudang</label>
+								<select name="warehouse_id" required class="mt-1 block w-full rounded border-slate-300 shadow-sm p-2.5 border text-sm focus:ring-blue-500 focus:border-blue-500">
+									<option value="">-- Pilih Gudang yang akan Di-opname --</option>
+									{{range .Warehouses}}
+									<option value="{{.ID}}">{{.Nama}} ({{.Lokasi}})</option>
+									{{end}}
+								</select>
+							</div>
+
+							<div>
+								<label class="block text-sm font-semibold text-slate-700">PIC Opname</label>
+								<input type="text" name="pic" value="{{.Operator}}" required class="mt-1 block w-full rounded border-slate-300 shadow-sm p-2.5 border text-sm focus:ring-blue-500 focus:border-blue-500">
+								<p class="text-xs text-slate-400 mt-1">Nama penanggung jawab audit fisik rak gudang.</p>
+							</div>
+
+							<button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2.5 rounded shadow transition">
+								Inisiasi Lembar Opname (Draft)
+							</button>
+						</form>
+					</div>
+
+					<!-- Right Column: Opname History -->
+					<div class="bg-white rounded-lg shadow border border-slate-200 p-6 lg:col-span-2">
+						<h2 class="text-lg font-bold text-slate-800 mb-4">Riwayat Siklus Stock Opname</h2>
+						<div class="overflow-x-auto">
+							<table class="min-w-full table-auto">
+								<thead>
+									<tr class="bg-slate-50 border-b">
+										<th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">ID</th>
+										<th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Gudang</th>
+										<th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">PIC</th>
+										<th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Tanggal</th>
+										<th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Status</th>
+										<th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Aksi</th>
+									</tr>
+								</thead>
+								<tbody>
+									{{range .Opnames}}
+									<tr class="border-b hover:bg-slate-50">
+										<td class="px-4 py-3 text-sm font-medium text-slate-700">#{{.ID}}</td>
+										<td class="px-4 py-3 text-sm text-slate-600">{{.WarehouseNama}}</td>
+										<td class="px-4 py-3 text-sm text-slate-600">{{.PIC}}</td>
+										<td class="px-4 py-3 text-sm text-slate-500">{{.TanggalOpname.Format "02-01-2006"}}</td>
+										<td class="px-4 py-3 text-sm">
+											{{if eq .Status "draft"}}
+											<span class="px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">Draft</span>
+											{{else}}
+											<span class="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Reconciled</span>
+											{{end}}
+										</td>
+										<td class="px-4 py-3 text-sm">
+											{{if eq .Status "draft"}}
+											<a href="/opname?id={{.ID}}" class="text-blue-600 hover:text-blue-800 font-semibold text-xs bg-blue-50 px-2 py-1 rounded">Lanjutkan Audit</a>
+											{{else}}
+											<a href="/opname?id={{.ID}}" class="text-slate-600 hover:text-slate-800 font-semibold text-xs bg-slate-100 px-2 py-1 rounded">Lihat Hasil</a>
+											{{end}}
+										</td>
+									</tr>
+									{{else}}
+									<tr>
+										<td colspan="6" class="px-4 py-6 text-sm text-center text-slate-500">Tidak ada riwayat stock opname</td>
+									</tr>
+									{{end}}
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+			</main>
+		</div>
+	</div>
+</body>
+</html>`
+
