@@ -413,3 +413,166 @@ const opnameListFallbackTemplate = `<!DOCTYPE html>
 </body>
 </html>`
 
+const opnameDetailFallbackTemplate = `<!DOCTYPE html>
+<html lang="id">
+<head>
+	<meta charset="UTF-8">
+	<title>Detail Opname #{{.Opname.ID}} - WMS Lite</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<script src="https://unpkg.com/htmx.org@1.7.0"></script>
+</head>
+<body class="bg-slate-100 font-sans">
+	<div class="min-h-screen flex flex-col">
+		<!-- Navbar Header -->
+		<header class="bg-slate-800 text-white shadow-md px-6 py-4 flex justify-between items-center">
+			<div class="flex items-center space-x-4">
+				<h1 class="text-xl font-bold tracking-wider">WMS Lite</h1>
+				<span class="bg-slate-700 text-slate-300 text-xs px-2.5 py-1 rounded-md">Gudang Cabang</span>
+			</div>
+			<div class="flex items-center space-x-4">
+				<span class="text-sm text-slate-300">Operator: <strong>{{.Operator}}</strong></span>
+				<a href="/logout" class="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded transition">Keluar</a>
+			</div>
+		</header>
+
+		<!-- Main Area -->
+		<div class="flex-1 flex flex-col md:flex-row">
+			<!-- Sidebar -->
+			<nav class="w-full md:w-64 bg-white border-r border-slate-200 p-6 space-y-2 shrink-0">
+				<p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Menu Navigasi</p>
+				<a href="/" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Dashboard</a>
+				<a href="/warehouses" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Visualisasi Gudang</a>
+				<a href="/receiving" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Inbound (Receiving)</a>
+				<a href="/issuing/fifo-suggestion" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Outbound (FIFO Picking)</a>
+				<a href="/transfers" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Mutasi Antar Gudang</a>
+				<a href="/opname" class="flex items-center space-x-2 p-2 rounded-md bg-blue-50 text-blue-700 font-medium transition">Stock Opname</a>
+				<a href="/stock/search" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Pencarian Stok</a>
+				<a href="/reports/mutasi" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Laporan Harian</a>
+			</nav>
+
+			<!-- Content Window -->
+			<main class="flex-1 p-8">
+				<a href="/opname" class="text-blue-600 hover:text-blue-800 text-sm font-semibold flex items-center space-x-1 mb-6">
+					<span>&larr; Kembali ke Daftar Opname</span>
+				</a>
+
+				{{if .Success}}
+				<div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-6">
+					<p class="font-bold">Sukses!</p>
+					<p>{{.Success}}</p>
+				</div>
+				{{end}}
+
+				{{if .Error}}
+				<div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
+					<p class="font-bold">Gagal!</p>
+					<p>{{.Error}}</p>
+				</div>
+				{{end}}
+
+				<!-- Summary Header Card -->
+				<div class="bg-white rounded-lg shadow border border-slate-200 p-6 mb-8">
+					<div class="flex flex-col md:flex-row justify-between items-start md:items-center space-y-4 md:space-y-0">
+						<div>
+							<span class="text-xs font-bold text-blue-600 uppercase tracking-wide">Lembar Audit Stock Opname</span>
+							<h2 class="text-2xl font-bold text-slate-800 mt-1">Opname #{{.Opname.ID}} - {{.Opname.WarehouseNama}}</h2>
+							<div class="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-sm text-slate-600">
+								<div>PIC: <strong>{{.Opname.PIC}}</strong></div>
+								<div>Tanggal Audit: <strong>{{formatTime .Opname.TanggalOpname}}</strong></div>
+								<div>
+									Status: 
+									{{if isDraft .Opname.Status}}
+									<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">DRAFT (Pencocokan Fisik)</span>
+									{{else}}
+									<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">RECONCILED (Selesai)</span>
+									{{end}}
+								</div>
+							</div>
+						</div>
+
+						{{if isDraft .Opname.Status}}
+						<div>
+							<form action="/opname" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menyelesaikan pencocokan fisik ini? Tindakan ini akan menyesuaikan data stok sistem secara permanen berdasarkan selisih fisik yang tercatat.');">
+								<input type="hidden" name="action" value="reconcile">
+								<input type="hidden" name="opname_id" value="{{.Opname.ID}}">
+								<button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-bold px-6 py-3 rounded-lg shadow-md transition">
+									Selesaikan & Rekonsiliasi Stok
+								</button>
+							</form>
+						</div>
+						{{end}}
+					</div>
+
+					{{if isDraft .Opname.Status}}
+					<div class="bg-amber-50 border-l-4 border-amber-500 text-amber-800 p-4 rounded-r mt-6 text-sm">
+						<p class="font-bold">Panduan Operator:</p>
+						<p class="mt-1">Silakan keliling rak gudang untuk mencocokkan jumlah fisik barang. Masukkan jumlah fisik pada kolom "Jumlah Fisik". Discrepancy (Selisih) akan dihitung secara langsung tanpa reload halaman menggunakan bantuan sistem HTMX. Tekan enter atau klik di luar kotak untuk menyimpan perubahan nilai fisik.</p>
+					</div>
+					{{else}}
+					<div class="bg-slate-50 border-l-4 border-slate-500 text-slate-700 p-4 rounded-r mt-6 text-sm">
+						<p class="font-bold">Siklus Audit Ditutup:</p>
+						<p class="mt-1">Pencatatan data audit fisik ini telah selesai dan disinkronisasikan ke sistem inventory stock utama. Seluruh selisih jumlah telah diubah secara otomatis dan dicatat dalam riwayat mutasi sebagai penyesuaian opname.</p>
+					</div>
+					{{end}}
+				</div>
+
+				<!-- Details Table Container -->
+				<div class="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
+					<div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+						<h3 class="text-base font-bold text-slate-800">Daftar Slot Bin & Rincian Barang</h3>
+						<span class="text-xs text-slate-500 font-medium">Total: {{len .Details}} item tercatat</span>
+					</div>
+
+					<div class="overflow-x-auto">
+						<table class="min-w-full table-auto">
+							<thead>
+								<tr class="bg-slate-100 border-b text-left">
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase">Kode Bin</th>
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase">SKU</th>
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase">Nama Barang</th>
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase text-center">Unit</th>
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase text-right">Stok Sistem</th>
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase text-center">Jumlah Fisik (Audit)</th>
+									<th class="px-6 py-3 text-xs font-semibold text-slate-600 uppercase text-right">Selisih (Discrepancy)</th>
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-slate-200">
+								{{range .Details}}
+								<tr class="hover:bg-slate-50">
+									<td class="px-6 py-4 text-sm font-semibold text-slate-700">{{.KodeBin}}</td>
+									<td class="px-6 py-4 text-sm font-mono text-slate-600">{{.SKU}}</td>
+									<td class="px-6 py-4 text-sm text-slate-800">{{.ItemNama}}</td>
+									<td class="px-6 py-4 text-sm text-slate-500 text-center">{{.Unit}}</td>
+									<td class="px-6 py-4 text-sm text-slate-700 text-right font-medium">{{.QtySistem}}</td>
+									<td class="px-6 py-4 text-sm text-center">
+										{{if isDraft $.Opname.Status}}
+										<input type="number" 
+											   name="qty_fisik" 
+											   value="{{.QtyFisik}}" 
+											   min="0"
+											   hx-post="/opname/verify?detail_id={{.ID}}"
+											   hx-trigger="change, keyup delay:500ms" 
+											   hx-target="#selisih-{{.ID}}" 
+											   class="w-24 px-3 py-1.5 border border-slate-300 rounded text-center text-sm font-bold bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+										{{else}}
+										<span class="text-sm font-bold text-slate-700">{{.QtyFisik}}</span>
+										{{end}}
+									</td>
+									<td class="px-6 py-4 text-sm text-right" id="selisih-{{.ID}}">
+										<span class="{{getDiscrepancyColor .Selisih}}">{{formatSelisih .Selisih}}</span>
+									</td>
+								</tr>
+								{{else}}
+								<tr>
+									<td colspan="7" class="px-6 py-10 text-sm text-center text-slate-505">Tidak ada barang terdaftar di gudang ini untuk di-opname</td>
+								</tr>
+								{{end}}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</main>
+		</div>
+	</div>
+</body>
+</html>`
