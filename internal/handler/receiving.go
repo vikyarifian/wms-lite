@@ -21,3 +21,11 @@ type itemSelect struct {
 	Nama string
 }
 
+type binSelect struct {
+	ID            int
+	KodeBin       string
+	KodeRak       string
+	WarehouseNama string
+}
+
+// Reflection helper to access unexported repo field on Service
