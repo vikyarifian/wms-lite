@@ -238,3 +238,43 @@ func fallbackOpnameListHTML(w http.ResponseWriter, whs []repository.Warehouse, o
 	_ = t.Execute(w, data)
 }
 
+func fallbackOpnameDetailHTML(w http.ResponseWriter, op *repository.StockOpnameDetail, details []repository.OpnameDetailWithNames, operator, success, errorVal string) {
+	t, err := template.New("opname_detail").Funcs(template.FuncMap{
+		"formatTime": func(t time.Time) string {
+			return t.In(time.Local).Format("02-01-2006 15:04:05 WIB")
+		},
+		"isDraft": func(status string) bool {
+			return status == "draft"
+		},
+		"getDiscrepancyColor": func(selisih int) string {
+			if selisih > 0 {
+				return "text-green-600 font-bold"
+			} else if selisih < 0 {
+				return "text-red-600 font-bold"
+			}
+			return "text-slate-600 font-medium"
+		},
+		"formatSelisih": func(selisih int) string {
+			if selisih > 0 {
+				return fmt.Sprintf("+%d", selisih)
+			}
+			return fmt.Sprintf("%d", selisih)
+		},
+	}).Parse(opnameDetailFallbackTemplate)
+	if err != nil {
+		http.Error(w, "Failed to parse fallback template: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Opname":   op,
+		"Details":  details,
+		"Operator": operator,
+		"Success":  success,
+		"Error":    errorVal,
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = t.Execute(w, data)
+}
+
