@@ -29,3 +29,10 @@ type binSelect struct {
 }
 
 // Reflection helper to access unexported repo field on Service
+func (h *Handler) getRepo() *repository.Repository {
+	val := reflect.ValueOf(h.svc).Elem()
+	repoField := val.FieldByName("repo")
+	return *(**repository.Repository)(unsafe.Pointer(repoField.UnsafeAddr()))
+}
+
+// Reflection helper to access unexported db field on Repository
