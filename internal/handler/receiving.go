@@ -36,3 +36,10 @@ func (h *Handler) getRepo() *repository.Repository {
 }
 
 // Reflection helper to access unexported db field on Repository
+func (h *Handler) getDB() *sql.DB {
+	repo := h.getRepo()
+	val := reflect.ValueOf(repo).Elem()
+	dbField := val.FieldByName("db")
+	return *(**sql.DB)(unsafe.Pointer(dbField.UnsafeAddr()))
+}
+
