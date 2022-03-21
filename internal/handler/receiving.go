@@ -43,3 +43,22 @@ func (h *Handler) getDB() *sql.DB {
 	return *(**sql.DB)(unsafe.Pointer(dbField.UnsafeAddr()))
 }
 
+func (h *Handler) getItemsForSelect() ([]itemSelect, error) {
+	db := h.getDB()
+	rows, err := db.Query("SELECT id, sku, nama FROM items ORDER BY sku")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []itemSelect
+	for rows.Next() {
+		var it itemSelect
+		if err := rows.Scan(&it.ID, &it.SKU, &it.Nama); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	return items, nil
+}
+
