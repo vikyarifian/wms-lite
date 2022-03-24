@@ -62,3 +62,29 @@ func (h *Handler) getItemsForSelect() ([]itemSelect, error) {
 	return items, nil
 }
 
+func (h *Handler) getBinsForSelect() ([]binSelect, error) {
+	db := h.getDB()
+	rows, err := db.Query(`
+		SELECT b.id, b.kode_bin, r.kode_rak, w.nama 
+		FROM bins b 
+		JOIN racks r ON b.rack_id = r.id 
+		JOIN warehouses w ON r.warehouse_id = w.id 
+		ORDER BY w.nama, r.kode_rak, b.kode_bin
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var bins []binSelect
+	for rows.Next() {
+		var bn binSelect
+		if err := rows.Scan(&bn.ID, &bn.KodeBin, &bn.KodeRak, &bn.WarehouseNama); err != nil {
+			return nil, err
+		}
+		bins = append(bins, bn)
+	}
+	return bins, nil
+}
+
+// Receiving renders the goods receiving page with PO list and item/bin dropdowns.
