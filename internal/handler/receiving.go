@@ -88,3 +88,52 @@ func (h *Handler) getBinsForSelect() ([]binSelect, error) {
 }
 
 // Receiving renders the goods receiving page with PO list and item/bin dropdowns.
+func (h *Handler) Receiving(w http.ResponseWriter, r *http.Request) {
+	operator, err := h.GetSessionOperator(r)
+	if err != nil || operator == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	pos, err := h.svc.GetPurchaseOrders()
+	if err != nil {
+		http.Error(w, "Failed to get purchase orders: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	items, err := h.getItemsForSelect()
+	if err != nil {
+		http.Error(w, "Failed to get items: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	bins, err := h.getBinsForSelect()
+	if err != nil {
+		http.Error(w, "Failed to get bins: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/receiving.html")
+	if err != nil {
+		log.Printf("Warning: receiving template missing, fallback raw form executed. Error: %v", err)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fallbackReceivingHTML(w, pos, items, bins, operator, r.URL.Query().Get("success"), r.URL.Query().Get("error"))
+		return
+	}
+
+	data := map[string]interface{}{
+		"PurchaseOrders": pos,
+		"Items":          items,
+		"Bins":           bins,
+		"Operator":       operator,
+		"Success":        r.URL.Query().Get("success"),
+		"Error":          r.URL.Query().Get("error"),
+	}
+
+	err = tmpl.Execute(w, data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// ReceivingLog handles the inbound goods receipt execution POST request.
