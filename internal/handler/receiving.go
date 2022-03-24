@@ -137,3 +137,90 @@ func (h *Handler) Receiving(w http.ResponseWriter, r *http.Request) {
 }
 
 // ReceivingLog handles the inbound goods receipt execution POST request.
+func (h *Handler) ReceivingLog(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	operator, err := h.GetSessionOperator(r)
+	if err != nil || operator == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	err = r.ParseForm()
+	if err != nil {
+		http.Redirect(w, r, "/receiving?error=Bad+Request", http.StatusSeeOther)
+		return
+	}
+
+	poIDStr := r.FormValue("po_id")
+	poID, err := strconv.Atoi(poIDStr)
+	if err != nil || poID <= 0 {
+		http.Redirect(w, r, "/receiving?error=Invalid+Purchase+Order+ID", http.StatusSeeOther)
+		return
+	}
+
+	itemIDs := r.Form["item_id[]"]
+	binIDs := r.Form["bin_id[]"]
+	qtys := r.Form["qty[]"]
+	statuses := r.Form["status[]"]
+
+	var itemsInput []service.ReceivingItemInput
+
+	if len(itemIDs) > 0 {
+		for i := 0; i < len(itemIDs); i++ {
+			itmID, _ := strconv.Atoi(itemIDs[i])
+			bnID, _ := strconv.Atoi(binIDs[i])
+			q, _ := strconv.Atoi(qtys[i])
+			st := "available"
+			if i < len(statuses) {
+				st = statuses[i]
+			}
+			if itmID > 0 && bnID > 0 && q > 0 {
+				itemsInput = append(itemsInput, service.ReceivingItemInput{
+					ItemID:      itmID,
+					BinID:       bnID,
+					QtyReceived: q,
+					Status:      st,
+				})
+			}
+		}
+	} else {
+		itmIDStr := r.FormValue("item_id")
+		bnIDStr := r.FormValue("bin_id")
+		qStr := r.FormValue("qty")
+		st := r.FormValue("status")
+		if st == "" {
+			st = "available"
+		}
+
+		itmID, _ := strconv.Atoi(itmIDStr)
+		bnID, _ := strconv.Atoi(bnIDStr)
+		q, _ := strconv.Atoi(qStr)
+
+		if itmID > 0 && bnID > 0 && q > 0 {
+			itemsInput = append(itemsInput, service.ReceivingItemInput{
+				ItemID:      itmID,
+				BinID:       bnID,
+				QtyReceived: q,
+				Status:      st,
+			})
+		}
+	}
+
+	if len(itemsInput) == 0 {
+		http.Redirect(w, r, "/receiving?error=Mohon+isi+minimal+satu+barang+dengan+jumlah+valid", http.StatusSeeOther)
+		return
+	}
+
+	err = h.svc.ReceiveGoods(poID, operator, itemsInput)
+	if err != nil {
+		http.Redirect(w, r, "/receiving?error="+err.Error(), http.StatusSeeOther)
+		return
+	}
+
+	http.Redirect(w, r, "/receiving?success=Penerimaan+barang+berhasil+dicatat+dan+stok+telah+diperbarui", http.StatusSeeOther)
+}
+
