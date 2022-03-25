@@ -1,0 +1,62 @@
+package handler
+
+import (
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"strconv"
+	"time"
+
+	"wms-lite/internal/repository"
+	"wms-lite/internal/service"
+)
+
+// Warehouses handles visual warehouse list, detailed rack maps, and individual bin inspections.
+func (h *Handler) Warehouses(w http.ResponseWriter, r *http.Request) {
+	operator, err := h.GetSessionOperator(r)
+	if err != nil || operator == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	// Check if printable label view is requested
+	printType := r.URL.Query().Get("print")
+	if printType == "bin" {
+		binIDStr := r.URL.Query().Get("bin_id")
+		binID, err := strconv.Atoi(binIDStr)
+		if err != nil {
+			http.Error(w, "Invalid Bin ID", http.StatusBadRequest)
+			return
+		}
+		h.renderPrintableBinLabel(w, binID)
+		return
+	}
+
+	// Check if single bin inventory breakdown is requested (supports HTMX modal injection)
+	binIDStr := r.URL.Query().Get("bin_id")
+	if binIDStr != "" {
+		binID, err := strconv.Atoi(binIDStr)
+		if err != nil {
+			http.Error(w, "Invalid Bin ID", http.StatusBadRequest)
+			return
+		}
+		h.renderBinDetail(w, r, binID)
+		return
+	}
+
+	// Check if individual warehouse visual mapping is requested
+	whIDStr := r.URL.Query().Get("id")
+	if whIDStr != "" {
+		whID, err := strconv.Atoi(whIDStr)
+		if err != nil {
+			http.Error(w, "Invalid Warehouse ID", http.StatusBadRequest)
+			return
+		}
+		h.renderWarehouseDetail(w, r, whID, operator)
+		return
+	}
+
+	h.renderWarehouseList(w, r, operator)
+}
+
