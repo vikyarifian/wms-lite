@@ -102,3 +102,47 @@ func (h *Handler) renderWarehouseDetail(w http.ResponseWriter, r *http.Request, 
 	_ = tmpl.Execute(w, data)
 }
 
+func (h *Handler) renderBinDetail(w http.ResponseWriter, r *http.Request, binID int) {
+	labelData, err := h.svc.GetBinLabelData(binID)
+	if err != nil {
+		http.Error(w, "Failed to load bin metadata: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	stocks, err := h.svc.GetInventoryByBin(binID)
+	if err != nil {
+		http.Error(w, "Failed to load bin inventory: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/bin_detail.html")
+	if err != nil {
+		log.Printf("Warning: bin_detail template missing, fallback raw HTML executed. Error: %v", err)
+		fallbackBinDetailHTML(w, labelData, stocks)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Bin":    labelData,
+		"Stocks": stocks,
+	}
+	_ = tmpl.Execute(w, data)
+}
+
+func (h *Handler) renderPrintableBinLabel(w http.ResponseWriter, binID int) {
+	labelData, err := h.svc.GetBinLabelData(binID)
+	if err != nil {
+		http.Error(w, "Failed to load bin label data: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/bin_label.html")
+	if err != nil {
+		log.Printf("Warning: bin_label template missing, fallback printable tag executed. Error: %v", err)
+		fallbackBinLabelHTML(w, labelData)
+		return
+	}
+
+	_ = tmpl.Execute(w, labelData)
+}
+
