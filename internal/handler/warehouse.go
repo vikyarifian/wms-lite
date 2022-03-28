@@ -60,3 +60,24 @@ func (h *Handler) Warehouses(w http.ResponseWriter, r *http.Request) {
 	h.renderWarehouseList(w, r, operator)
 }
 
+func (h *Handler) renderWarehouseList(w http.ResponseWriter, r *http.Request, operator string) {
+	summaries, err := h.svc.GetWarehouseCapacitySummaries()
+	if err != nil {
+		http.Error(w, "Failed to load warehouse summaries: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/warehouse_list.html")
+	if err != nil {
+		log.Printf("Warning: warehouse_list template missing, fallback raw HTML executed. Error: %v", err)
+		fallbackWarehouseListHTML(w, summaries, operator)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Summaries": summaries,
+		"Operator":  operator,
+	}
+	_ = tmpl.Execute(w, data)
+}
+
