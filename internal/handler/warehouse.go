@@ -81,3 +81,24 @@ func (h *Handler) renderWarehouseList(w http.ResponseWriter, r *http.Request, op
 	_ = tmpl.Execute(w, data)
 }
 
+func (h *Handler) renderWarehouseDetail(w http.ResponseWriter, r *http.Request, whID int, operator string) {
+	layout, err := h.svc.GetWarehouseVisualLayout(whID)
+	if err != nil {
+		http.Error(w, "Failed to load warehouse layout: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	tmpl, err := template.ParseFiles("web/templates/warehouse_detail.html")
+	if err != nil {
+		log.Printf("Warning: warehouse_detail template missing, fallback raw HTML executed. Error: %v", err)
+		fallbackWarehouseDetailHTML(w, layout, operator)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Layout":   layout,
+		"Operator": operator,
+	}
+	_ = tmpl.Execute(w, data)
+}
+
