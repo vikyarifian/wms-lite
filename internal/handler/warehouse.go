@@ -169,3 +169,25 @@ func fallbackWarehouseListHTML(w http.ResponseWriter, summaries []repository.War
 	_ = t.Execute(w, data)
 }
 
+func fallbackWarehouseDetailHTML(w http.ResponseWriter, layout *service.WarehouseVisualLayout, operator string) {
+	t, err := template.New("warehouse_detail").Funcs(template.FuncMap{
+		"percentDisplay": func(pct float64) string {
+			if pct > 100.0 {
+				return "100.0"
+			}
+			return fmt.Sprintf("%.1f", pct)
+		},
+	}).Parse(warehouseDetailFallbackTemplate)
+	if err != nil {
+		http.Error(w, "Failed to parse fallback template: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Layout":   layout,
+		"Operator": operator,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = t.Execute(w, data)
+}
+
