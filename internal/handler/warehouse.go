@@ -146,3 +146,26 @@ func (h *Handler) renderPrintableBinLabel(w http.ResponseWriter, binID int) {
 	_ = tmpl.Execute(w, labelData)
 }
 
+func fallbackWarehouseListHTML(w http.ResponseWriter, summaries []repository.WarehouseCapacitySummary, operator string) {
+	t, err := template.New("warehouse_list").Funcs(template.FuncMap{
+		"percent": func(used, total float64) string {
+			if total <= 0 {
+				return "0.0"
+			}
+			pct := (used / total) * 100.0
+			return fmt.Sprintf("%.1f", pct)
+		},
+	}).Parse(warehouseListFallbackTemplate)
+	if err != nil {
+		http.Error(w, "Failed to parse fallback template: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Summaries": summaries,
+		"Operator":  operator,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = t.Execute(w, data)
+}
+
