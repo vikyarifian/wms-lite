@@ -191,3 +191,33 @@ func fallbackWarehouseDetailHTML(w http.ResponseWriter, layout *service.Warehous
 	_ = t.Execute(w, data)
 }
 
+func fallbackBinDetailHTML(w http.ResponseWriter, bin *repository.BinLabelData, stocks []repository.BinInventoryStock) {
+	t, err := template.New("bin_detail").Parse(binDetailFallbackTemplate)
+	if err != nil {
+		http.Error(w, "Failed to parse fallback template: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Bin":    bin,
+		"Stocks": stocks,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = t.Execute(w, data)
+}
+
+func fallbackBinLabelHTML(w http.ResponseWriter, labelData *repository.BinLabelData) {
+	t, err := template.New("bin_label").Funcs(template.FuncMap{
+		"currentTimeString": func() string {
+			return time.Now().In(time.Local).Format("02-01-2006 15:04:05 WIB")
+		},
+	}).Parse(binLabelFallbackTemplate)
+	if err != nil {
+		http.Error(w, "Failed to parse fallback template: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = t.Execute(w, labelData)
+}
+
