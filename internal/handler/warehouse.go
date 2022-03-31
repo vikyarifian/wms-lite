@@ -221,3 +221,103 @@ func fallbackBinLabelHTML(w http.ResponseWriter, labelData *repository.BinLabelD
 	_ = t.Execute(w, labelData)
 }
 
+const warehouseListFallbackTemplate = `<!DOCTYPE html>
+<html lang="id">
+<head>
+	<meta charset="UTF-8">
+	<title>Visualisasi Gudang - WMS Lite</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 font-sans">
+	<div class="min-h-screen flex flex-col">
+		<!-- Navbar Header -->
+		<header class="bg-slate-800 text-white shadow-md px-6 py-4 flex justify-between items-center">
+			<div class="flex items-center space-x-4">
+				<h1 class="text-xl font-bold tracking-wider">WMS Lite</h1>
+				<span class="bg-slate-700 text-slate-300 text-xs px-2.5 py-1 rounded-md">Gudang Cabang</span>
+			</div>
+			<div class="flex items-center space-x-4">
+				<span class="text-sm text-slate-300">Operator: <strong>{{.Operator}}</strong></span>
+				<a href="/logout" class="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded transition">Keluar</a>
+			</div>
+		</header>
+
+		<!-- Main Area -->
+		<div class="flex-1 flex flex-col md:flex-row">
+			<!-- Sidebar -->
+			<nav class="w-full md:w-64 bg-white border-r border-slate-200 p-6 space-y-2 shrink-0">
+				<p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Menu Navigasi</p>
+				<a href="/" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Dashboard</a>
+				<a href="/warehouses" class="flex items-center space-x-2 p-2 rounded-md bg-blue-50 text-blue-700 font-medium transition">Visualisasi Gudang</a>
+				<a href="/receiving" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Inbound (Receiving)</a>
+				<a href="/issuing/fifo-suggestion" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Outbound (FIFO Picking)</a>
+				<a href="/transfers" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Mutasi Antar Gudang</a>
+				<a href="/opname" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Stock Opname</a>
+				<a href="/stock/search" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Pencarian Stok</a>
+				<a href="/reports/mutasi" class="flex items-center space-x-2 p-2 rounded-md hover:bg-slate-100 text-slate-700 transition">Laporan Harian</a>
+			</nav>
+
+			<!-- Content Window -->
+			<main class="flex-1 p-8">
+				<div class="mb-6">
+					<h2 class="text-2xl font-bold text-slate-800">Daftar Gudang Cabang & Pusat</h2>
+					<p class="text-slate-600 text-sm mt-1">Pilih gudang untuk melihat pemetaan rak, bin, dan visualisasi kapasitas terpakai secara real-time.</p>
+				</div>
+
+				<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+					{{range .Summaries}}
+					<div class="bg-white rounded-lg shadow border border-slate-200 p-6 flex flex-col justify-between">
+						<div>
+							<div class="flex justify-between items-start">
+								<h3 class="text-lg font-bold text-slate-800">{{.WarehouseNama}}</h3>
+								<span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-1 rounded">ID: #{{.WarehouseID}}</span>
+							</div>
+							<div class="grid grid-cols-2 gap-4 my-4 text-sm text-slate-600">
+								<div>
+									<p class="text-xs text-slate-400">Total Rak</p>
+									<p class="font-semibold text-slate-800">{{.TotalRacks}} Rak</p>
+								</div>
+								<div>
+									<p class="text-xs text-slate-400">Total Bin (Slot)</p>
+									<p class="font-semibold text-slate-800">{{.TotalBins}} Bin</p>
+								</div>
+								<div>
+									<p class="text-xs text-slate-400">Kapasitas Maksimal</p>
+									<p class="font-semibold text-slate-800">{{printf "%.2f" .TotalVolume}} m³</p>
+								</div>
+								<div>
+									<p class="text-xs text-slate-400">Kapasitas Terisi</p>
+									<p class="font-semibold text-slate-800">{{printf "%.2f" .UsedVolume}} m³</p>
+								</div>
+							</div>
+
+							<!-- Progress bar for volume usage -->
+							<div class="mt-4">
+								<div class="flex justify-between text-xs font-semibold text-slate-500 mb-1">
+									<span>Utilisasi Volume</span>
+									<span>{{percent .UsedVolume .TotalVolume}}%</span>
+								</div>
+								<div class="w-full bg-slate-200 rounded-full h-2.5">
+									<div class="bg-blue-600 h-2.5 rounded-full" style="width: {{percent .UsedVolume .TotalVolume}}%"></div>
+								</div>
+							</div>
+						</div>
+
+						<div class="mt-6">
+							<a href="/warehouses?id={{.WarehouseID}}" class="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded shadow text-sm transition">
+								Buka Visualisasi Rak & Bin &rarr;
+							</a>
+						</div>
+					</div>
+					{{else}}
+					<div class="bg-white rounded-lg shadow border border-slate-200 p-8 text-center text-slate-505 col-span-2">
+						Tidak ada gudang yang terdaftar di dalam sistem.
+					</div>
+					{{end}}
+				</div>
+			</main>
+		</div>
+	</div>
+</body>
+</html>`
+
