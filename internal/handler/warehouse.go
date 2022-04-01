@@ -487,3 +487,153 @@ const warehouseDetailFallbackTemplate = `<!DOCTYPE html>
 </body>
 </html>`
 
+const binDetailFallbackTemplate = `<div class="space-y-6">
+	<!-- Bin Header Metadata -->
+	<div class="bg-blue-50 border border-blue-100 rounded-lg p-4 grid grid-cols-2 gap-4 text-sm text-slate-700">
+		<div>
+			<p class="text-xs text-slate-400 uppercase font-semibold">Gudang</p>
+			<p class="font-bold text-slate-800">{{.Bin.WarehouseNama}}</p>
+		</div>
+		<div>
+			<p class="text-xs text-slate-400 uppercase font-semibold">Lokasi Gudang</p>
+			<p class="font-medium">{{.Bin.WarehouseLokasi}}</p>
+		</div>
+		<div>
+			<p class="text-xs text-slate-400 uppercase font-semibold">Kode Rak / Zona</p>
+			<p class="font-medium"><strong>{{.Bin.KodeRak}}</strong> ({{.Bin.Zona}})</p>
+		</div>
+		<div>
+			<p class="text-xs text-slate-400 uppercase font-semibold">Kode Bin</p>
+			<p class="font-bold text-blue-700 text-base">{{.Bin.KodeBin}}</p>
+		</div>
+		<div class="col-span-2 pt-2 border-t border-blue-200 flex justify-between items-center">
+			<div>
+				Utilisasi Volume: <strong>{{printf "%.2f" .Bin.VolumeTerisiM3}} m³</strong> dari total <strong>{{printf "%.2f" .Bin.VolumeMaksM3}} m³</strong>
+			</div>
+			<a href="/warehouses?print=bin&bin_id={{.Bin.BinID}}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-1.5 rounded shadow flex items-center space-x-1 transition">
+				<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+				</svg>
+				<span>Cetak Label Bin</span>
+			</a>
+		</div>
+	</div>
+
+	<!-- Inventory List inside Bin -->
+	<div>
+		<h4 class="text-sm font-bold text-slate-800 mb-3 uppercase tracking-wider">Daftar Barang dalam Bin</h4>
+		<div class="border border-slate-200 rounded-lg overflow-hidden">
+			<table class="min-w-full table-auto">
+				<thead>
+					<tr class="bg-slate-50 border-b text-left">
+						<th class="px-4 py-2 text-xs font-semibold text-slate-500 uppercase">SKU</th>
+						<th class="px-4 py-2 text-xs font-semibold text-slate-500 uppercase">Nama Barang</th>
+						<th class="px-4 py-2 text-xs font-semibold text-slate-500 uppercase">Batch No</th>
+						<th class="px-4 py-2 text-xs font-semibold text-slate-500 uppercase text-center">Status</th>
+						<th class="px-4 py-2 text-xs font-semibold text-slate-500 uppercase text-right">Quantity</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-slate-100 text-sm">
+					{{range .Stocks}}
+					<tr class="hover:bg-slate-50">
+						<td class="px-4 py-2.5 font-mono text-xs text-slate-600 font-bold">{{.SKU}}</td>
+						<td class="px-4 py-2.5 text-slate-800">{{.Nama}}</td>
+						<td class="px-4 py-2.5 font-mono text-xs text-slate-500">{{.BatchNo}}</td>
+						<td class="px-4 py-2.5 text-center">
+							{{if eq .Status "available"}}
+							<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-green-100 text-green-800">AVAILABLE</span>
+							{{else if eq .Status "damaged"}}
+							<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-800">DAMAGED</span>
+							{{else}}
+							<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-yellow-100 text-yellow-800">QUARANTINE</span>
+							{{end}}
+						</td>
+						<td class="px-4 py-2.5 text-right font-bold text-slate-700">{{.Qty}} {{.Unit}}</td>
+					</tr>
+					{{else}}
+					<tr>
+						<td colspan="5" class="px-4 py-8 text-center text-slate-400 text-xs">Bin kosong (tidak ada persediaan barang tersimpan)</td>
+					</tr>
+					{{end}}
+				</tbody>
+							</table>
+		</div>
+	</div>
+</div>`
+
+const binLabelFallbackTemplate = `<!DOCTYPE html>
+<html lang="id">
+<head>
+	<meta charset="UTF-8">
+	<title>Label Bin - {{.KodeBin}}</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<style>
+		@media print {
+			body {
+				background: white;
+				color: black;
+			}
+			.no-print {
+				display: none;
+			}
+			.print-card {
+				border: 2px solid black !important;
+				box-shadow: none !important;
+				margin: 0 !important;
+			}
+		}
+	</style>
+</head>
+<body class="bg-slate-100 font-sans p-6">
+	<div class="max-w-md mx-auto">
+		<!-- Non printable print instructions -->
+		<div class="no-print bg-amber-50 border border-amber-200 rounded p-4 mb-6 text-sm text-amber-800 flex justify-between items-center">
+			<span>Klik tombol cetak atau gunakan shortcut browser (Ctrl+P) untuk mencetak label fisik rak bin ini.</span>
+			<button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded shadow text-xs">
+				Cetak Sekarang
+			</button>
+		</div>
+
+		<!-- Printable Card -->
+		<div class="print-card bg-white border-2 border-slate-800 rounded-xl p-8 shadow-md text-center space-y-6">
+			<div>
+				<h2 class="text-xs uppercase tracking-widest font-extrabold text-slate-400">WMS Lite Inventory Tracking System</h2>
+				<p class="text-sm font-bold text-slate-600 mt-1">{{.WarehouseNama}}</p>
+			</div>
+
+			<hr class="border-slate-300">
+
+			<!-- Huge Identifier -->
+			<div class="py-4">
+				<p class="text-xs uppercase tracking-widest font-bold text-slate-500">KODE BIN</p>
+				<h1 class="text-5xl font-black text-slate-900 tracking-wider mt-1">{{.KodeBin}}</h1>
+			</div>
+
+			<hr class="border-slate-300">
+
+			<div class="grid grid-cols-2 gap-4 text-left text-sm text-slate-700">
+				<div>
+					<p class="text-xs uppercase text-slate-400 font-bold">Rak Gudang</p>
+					<p class="font-extrabold text-slate-800 text-lg mt-0.5">{{.KodeRak}}</p>
+				</div>
+				<div>
+					<p class="text-xs uppercase text-slate-400 font-bold">Zona Alokasi</p>
+					<p class="font-extrabold text-slate-800 text-lg mt-0.5">{{.Zona}}</p>
+				</div>
+				<div>
+					<p class="text-xs uppercase text-slate-400 font-bold">Kapasitas Maksimal</p>
+					<p class="font-semibold text-slate-700 mt-0.5">{{printf "%.2f" .VolumeMaksM3}} m³</p>
+				</div>
+				<div>
+					<p class="text-xs uppercase text-slate-400 font-bold">Lokasi Gudang</p>
+					<p class="font-semibold text-slate-700 mt-0.5 text-xs">{{.WarehouseLokasi}}</p>
+				</div>
+			</div>
+
+			<div class="pt-6 text-[10px] text-slate-400 text-center font-mono">
+				Generated on: {{currentTimeString}}
+			</div>
+		</div>
+	</div>
+</body>
+</html>`
