@@ -134,3 +134,67 @@ type WarehouseDetail struct {
 	Racks []RackDetail
 }
 
+type RackDetail struct {
+	Rack
+	Bins []Bin
+}
+
+type LowStockAlert struct {
+	ItemID        int
+	SKU           string
+	Nama          string
+	Kategori      string
+	ThresholdStok int
+	CurrentStok   int
+}
+
+type StockSearchResult struct {
+	StockID       int
+	SKU           string
+	ItemNama      string
+	WarehouseNama string
+	KodeRak       string
+	KodeBin       string
+	BatchNo       string
+	Qty           int
+	Status        string
+}
+
+type FIFOPickingSuggestion struct {
+	StockID       int
+	BinID         int
+	KodeBin       string
+	KodeRak       string
+	WarehouseNama string
+	BatchNo       string
+	Qty           int
+	ReceivedAt    time.Time
+}
+
+type TransferRequestDetail struct {
+	TransferRequest
+	SourceWarehouseName string
+	TargetWarehouseName string
+	Items               []TransferItemWithDetails
+}
+
+type TransferItemWithDetails struct {
+	TransferItem
+	SKU      string
+	ItemNama string
+	Unit     string
+}
+
+type StockOpnameDetail struct {
+	StockOpname
+	WarehouseNama string
+}
+
+type OpnameDetailWithNames struct {
+	OpnameDetail
+	KodeBin  string
+	SKU      string
+	ItemNama string
+	Unit     string
+}
+
