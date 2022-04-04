@@ -198,3 +198,47 @@ type OpnameDetailWithNames struct {
 	Unit     string
 }
 
+type StockMovementWithDetails struct {
+	StockMovement
+	ItemNama    string
+	SKU         string
+	SrcBinKode  *string
+	DestBinKode *string
+}
+
+type SystemStockForOpname struct {
+	BinID     int
+	ItemID    int
+	QtySistem int
+}
+
+// --- Unit of Work Abstraction (Over-engineered Transaction Wrapper) ---
+
+type UnitOfWork struct {
+	tx *sql.Tx
+}
+
+func (r *Repository) Begin() (*UnitOfWork, error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	return &UnitOfWork{tx: tx}, nil
+}
+
+func (u *UnitOfWork) Commit() error {
+	return u.tx.Commit()
+}
+
+func (u *UnitOfWork) Rollback() error {
+	return u.tx.Rollback()
+}
+
+func (u *UnitOfWork) CreateTransferRequest(req *TransferRequest) (int, error) {
+	var id int
+	query := `INSERT INTO transfer_requests (source_warehouse_id, target_warehouse_id, status, pic, requested_at)
+	          VALUES ($1, $2, $3, $4, $5) RETURNING id`
+	err := u.tx.QueryRow(query, req.SourceWarehouseID, req.TargetWarehouseID, req.Status, req.PIC, req.RequestedAt).Scan(&id)
+	return id, err
+}
+
