@@ -66,3 +66,71 @@ type PurchaseOrder struct {
 	Status   string
 }
 
+type ReceivingLog struct {
+	ID              int
+	PurchaseOrderID int
+	Operator        string
+	ReceivedAt      time.Time
+}
+
+type ReceivingItem struct {
+	ID             int
+	ReceivingLogID int
+	ItemID         int
+	BinID          int
+	QtyReceived    int
+	Status         string
+}
+
+type TransferRequest struct {
+	ID                int
+	SourceWarehouseID int
+	TargetWarehouseID int
+	Status            string
+	PIC               string
+	RequestedAt       time.Time
+}
+
+type TransferItem struct {
+	ID                int
+	TransferRequestID int
+	ItemID            int
+	Qty               int
+}
+
+type StockOpname struct {
+	ID            int
+	WarehouseID   int
+	PIC           string
+	TanggalOpname time.Time
+	Status        string
+}
+
+type OpnameDetail struct {
+	ID            int
+	StockOpnameID int
+	BinID         int
+	ItemID        int
+	QtySistem     int
+	QtyFisik      int
+	Selisih       int
+}
+
+type StockMovement struct {
+	ID         int
+	ItemID     int
+	SrcBinID   *int
+	DestBinID  *int
+	Qty        int
+	TipeMutasi string
+	Operator   string
+	CreatedAt  time.Time
+}
+
+// DTO structures for display support
+
+type WarehouseDetail struct {
+	Warehouse
+	Racks []RackDetail
+}
+
