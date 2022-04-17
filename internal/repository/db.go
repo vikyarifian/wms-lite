@@ -242,3 +242,148 @@ func (u *UnitOfWork) CreateTransferRequest(req *TransferRequest) (int, error) {
 	return id, err
 }
 
+func (u *UnitOfWork) CreateTransferItem(item *TransferItem) (int, error) {
+	var id int
+	query := "INSERT INTO transfer_items (transfer_request_id, item_id, qty) VALUES ($1, $2, $3) RETURNING id"
+	err := u.tx.QueryRow(query, item.TransferRequestID, item.ItemID, item.Qty).Scan(&id)
+	return id, err
+}
+
+func (u *UnitOfWork) InsertStockMovement(sm *StockMovement) error {
+	query := `INSERT INTO stock_movements (item_id, src_bin_id, dest_bin_id, qty, tipe_mutasi, operator, created_at)
+	          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`
+	return u.tx.QueryRow(query, sm.ItemID, sm.SrcBinID, sm.DestBinID, sm.Qty, sm.TipeMutasi, sm.Operator, sm.CreatedAt).Scan(&sm.ID)
+}
+
+func (u *UnitOfWork) UpsertInventoryStock(stock *InventoryStock) error {
+	var id int
+	err := u.tx.QueryRow(`
+		SELECT id FROM inventory_stocks 
+		WHERE bin_id = $1 AND item_id = $2 AND batch_no = $3 AND status = $4`,
+		stock.BinID, stock.ItemID, stock.BatchNo, stock.Status).Scan(&id)
+
+	if err == sql.ErrNoRows {
+		query := `INSERT INTO inventory_stocks (bin_id, item_id, batch_no, qty, status, received_at) 
+		          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`
+		return u.tx.QueryRow(query, stock.BinID, stock.ItemID, stock.BatchNo, stock.Qty, stock.Status, stock.ReceivedAt).Scan(&stock.ID)
+	} else if err != nil {
+		return err
+	}
+
+	_, err = u.tx.Exec("UPDATE inventory_stocks SET qty = qty + $1 WHERE id = $2", stock.Qty, id)
+	stock.ID = id
+	return err
+}
+
+// --- Core Repository Implementations ---
+
+func (r *Repository) WithTx(fn func(*sql.Tx) error) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *Repository) GetWarehouses() ([]Warehouse, error) {
+	rows, err := r.db.Query("SELECT id, nama, lokasi, kapasitas_m3 FROM warehouses ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []Warehouse
+	for rows.Next() {
+		var w Warehouse
+		if err := rows.Scan(&w.ID, &w.Nama, &w.Lokasi, &w.KapasitasM3); err != nil {
+			return nil, err
+		}
+		res = append(res, w)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetWarehouseDetail(id int) (*WarehouseDetail, error) {
+	var w WarehouseDetail
+	err := r.db.QueryRow("SELECT id, nama, lokasi, kapasitas_m3 FROM warehouses WHERE id = $1", id).
+		Scan(&w.ID, &w.Nama, &w.Lokasi, &w.KapasitasM3)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := r.db.Query("SELECT id, warehouse_id, kode_rak, zona FROM racks WHERE warehouse_id = $1 ORDER BY kode_rak", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var rd RackDetail
+		err := rows.Scan(&rd.ID, &rd.WarehouseID, &rd.KodeRak, &rd.Zona)
+		if err != nil {
+			return nil, err
+		}
+		w.Racks = append(w.Racks, rd)
+	}
+
+	for i := range w.Racks {
+		binRows, err := r.db.Query("SELECT id, rack_id, kode_bin, volume_maks_m3, volume_terisi_m3 FROM bins WHERE rack_id = $1 ORDER BY kode_bin", w.Racks[i].ID)
+		if err != nil {
+			return nil, err
+		}
+
+		for binRows.Next() {
+			var b Bin
+			err := binRows.Scan(&b.ID, &b.RackID, &b.KodeBin, &b.VolumeMaksM3, &b.VolumeTerisiM3)
+			if err != nil {
+				binRows.Close()
+				return nil, err
+			}
+			w.Racks[i].Bins = append(w.Racks[i].Bins, b)
+		}
+		binRows.Close()
+	}
+
+	return &w, nil
+}
+
+func (r *Repository) GetBinsByWarehouse(warehouseID int) ([]Bin, error) {
+	query := `
+		SELECT b.id, b.rack_id, b.kode_bin, b.volume_maks_m3, b.volume_terisi_m3
+		FROM bins b
+		JOIN racks r ON b.rack_id = r.id
+		WHERE r.warehouse_id = $1
+		ORDER BY b.kode_bin
+	`
+	rows, err := r.db.Query(query, warehouseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var bins []Bin
+	for rows.Next() {
+		var b Bin
+		if err := rows.Scan(&b.ID, &b.RackID, &b.KodeBin, &b.VolumeMaksM3, &b.VolumeTerisiM3); err != nil {
+			return nil, err
+		}
+		bins = append(bins, b)
+	}
+	return bins, nil
+}
+
+func (r *Repository) GetBinByID(id int) (*Bin, error) {
+	var b Bin
+	err := r.db.QueryRow("SELECT id, rack_id, kode_bin, volume_maks_m3, volume_terisi_m3 FROM bins WHERE id = $1", id).
+		Scan(&b.ID, &b.RackID, &b.KodeBin, &b.VolumeMaksM3, &b.VolumeTerisiM3)
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
