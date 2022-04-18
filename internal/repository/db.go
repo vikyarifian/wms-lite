@@ -387,3 +387,151 @@ func (r *Repository) GetBinByID(id int) (*Bin, error) {
 	return &b, nil
 }
 
+func (r *Repository) UpdateBinVolume(tx *sql.Tx, binID int, deltaVolume float64) error {
+	_, err := tx.Exec("UPDATE bins SET volume_terisi_m3 = volume_terisi_m3 + $1 WHERE id = $2", deltaVolume, binID)
+	return err
+}
+
+func (r *Repository) GetItems() ([]Item, error) {
+	rows, err := r.db.Query("SELECT id, sku, nama, kategori, unit, threshold_stok FROM items ORDER BY sku")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []Item
+	for rows.Next() {
+		var i Item
+		if err := rows.Scan(&i.ID, &i.SKU, &i.Nama, &i.Kategori, &i.Unit, &i.ThresholdStok); err != nil {
+			return nil, err
+		}
+		res = append(res, i)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetItemByID(id int) (*Item, error) {
+	var i Item
+	err := r.db.QueryRow("SELECT id, sku, nama, kategori, unit, threshold_stok FROM items WHERE id = $1", id).
+		Scan(&i.ID, &i.SKU, &i.Nama, &i.Kategori, &i.Unit, &i.ThresholdStok)
+	if err != nil {
+		return nil, err
+	}
+	return &i, nil
+}
+
+func (r *Repository) GetItemBySKU(sku string) (*Item, error) {
+	var i Item
+	err := r.db.QueryRow("SELECT id, sku, nama, kategori, unit, threshold_stok FROM items WHERE sku = $1", sku).
+		Scan(&i.ID, &i.SKU, &i.Nama, &i.Kategori, &i.Unit, &i.ThresholdStok)
+	if err != nil {
+		return nil, err
+	}
+	return &i, nil
+}
+
+func (r *Repository) SearchItems(searchQuery string) ([]Item, error) {
+	query := "SELECT id, sku, nama, kategori, unit, threshold_stok FROM items WHERE sku ILIKE $1 OR nama ILIKE $1 OR kategori ILIKE $1 ORDER BY sku"
+	rows, err := r.db.Query(query, "%"+searchQuery+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []Item
+	for rows.Next() {
+		var i Item
+		if err := rows.Scan(&i.ID, &i.SKU, &i.Nama, &i.Kategori, &i.Unit, &i.ThresholdStok); err != nil {
+			return nil, err
+		}
+		res = append(res, i)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetLowStockAlerts() ([]LowStockAlert, error) {
+	query := `
+		SELECT i.id, i.sku, i.nama, i.kategori, i.threshold_stok, COALESCE(SUM(s.qty), 0) as current_stok
+		FROM items i
+		LEFT JOIN inventory_stocks s ON i.id = s.item_id AND s.status = 'available'
+		GROUP BY i.id, i.sku, i.nama, i.kategori, i.threshold_stok
+		HAVING COALESCE(SUM(s.qty), 0) < i.threshold_stok
+		ORDER BY i.nama
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var alerts []LowStockAlert
+	for rows.Next() {
+		var a LowStockAlert
+		if err := rows.Scan(&a.ItemID, &a.SKU, &a.Nama, &a.Kategori, &a.ThresholdStok, &a.CurrentStok); err != nil {
+			return nil, err
+		}
+		alerts = append(alerts, a)
+	}
+	return alerts, nil
+}
+
+func (r *Repository) SearchStocks(searchQuery string) ([]StockSearchResult, error) {
+	query := `
+		SELECT s.id, i.sku, i.nama, w.nama, r.kode_rak, b.kode_bin, s.batch_no, s.qty, s.status
+		FROM inventory_stocks s
+		JOIN items i ON s.item_id = i.id
+		JOIN bins b ON s.bin_id = b.id
+		JOIN racks r ON b.rack_id = r.id
+		JOIN warehouses w ON r.warehouse_id = w.id
+		WHERE i.sku ILIKE $1 OR i.nama ILIKE $1 OR s.batch_no ILIKE $1 OR w.nama ILIKE $1
+		ORDER BY w.nama, r.kode_rak, b.kode_bin, i.nama
+	`
+	rows, err := r.db.Query(query, "%"+searchQuery+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []StockSearchResult
+	for rows.Next() {
+		var s StockSearchResult
+		if err := rows.Scan(&s.StockID, &s.SKU, &s.ItemNama, &s.WarehouseNama, &s.KodeRak, &s.KodeBin, &s.BatchNo, &s.Qty, &s.Status); err != nil {
+			return nil, err
+		}
+		res = append(res, s)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetFIFOPickingSuggestions(itemID int, qtyRequired int) ([]FIFOPickingSuggestion, error) {
+	query := `
+		SELECT s.id, b.id, b.kode_bin, r.kode_rak, w.nama, s.batch_no, s.qty, s.received_at
+		FROM inventory_stocks s
+		JOIN bins b ON s.bin_id = b.id
+		JOIN racks r ON b.rack_id = r.id
+		JOIN warehouses w ON r.warehouse_id = w.id
+		WHERE s.item_id = $1 AND s.status = 'available' AND s.qty > 0
+		ORDER BY s.received_at ASC, s.qty DESC
+	`
+	rows, err := r.db.Query(query, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var suggestions []FIFOPickingSuggestion
+	remaining := qtyRequired
+	for rows.Next() {
+		if remaining <= 0 {
+			break
+		}
+		var s FIFOPickingSuggestion
+		if err := rows.Scan(&s.StockID, &s.BinID, &s.KodeBin, &s.KodeRak, &s.WarehouseNama, &s.BatchNo, &s.Qty, &s.ReceivedAt); err != nil {
+			return nil, err
+		}
+		suggestions = append(suggestions, s)
+		remaining -= s.Qty
+	}
+	return suggestions, nil
+}
+
