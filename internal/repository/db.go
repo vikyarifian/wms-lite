@@ -535,3 +535,102 @@ func (r *Repository) GetFIFOPickingSuggestions(itemID int, qtyRequired int) ([]F
 	return suggestions, nil
 }
 
+func (r *Repository) GetFIFOPickingSuggestionsByWarehouse(itemID int, warehouseName string) ([]FIFOPickingSuggestion, error) {
+	query := `
+		SELECT s.id, b.id, b.kode_bin, r.kode_rak, w.nama, s.batch_no, s.qty, s.received_at
+		FROM inventory_stocks s
+		JOIN bins b ON s.bin_id = b.id
+		JOIN racks r ON b.rack_id = r.id
+		JOIN warehouses w ON r.warehouse_id = w.id
+		WHERE s.item_id = $1 AND s.status = 'available' AND s.qty > 0 AND w.nama = $2
+		ORDER BY s.received_at ASC, s.qty DESC
+	`
+	rows, err := r.db.Query(query, itemID, warehouseName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var suggestions []FIFOPickingSuggestion
+	for rows.Next() {
+		var s FIFOPickingSuggestion
+		if err := rows.Scan(&s.StockID, &s.BinID, &s.KodeBin, &s.KodeRak, &s.WarehouseNama, &s.BatchNo, &s.Qty, &s.ReceivedAt); err != nil {
+			return nil, err
+		}
+		suggestions = append(suggestions, s)
+	}
+	return suggestions, nil
+}
+
+func (r *Repository) DispatchStock(tx *sql.Tx, stockID int, qtyToPick int) (int, int, string, error) {
+	var itemID, binID, qtyVal int
+	var batchNo string
+	err := tx.QueryRow("SELECT item_id, bin_id, qty, batch_no FROM inventory_stocks WHERE id = $1", stockID).
+		Scan(&itemID, &binID, &qtyVal, &batchNo)
+	if err != nil {
+		return 0, 0, "", err
+	}
+
+	if qtyVal < qtyToPick {
+		return 0, 0, "", fmt.Errorf("insufficient stock: requested %d, available %d", qtyToPick, qtyVal)
+	}
+
+	if qtyVal == qtyToPick {
+		_, err = tx.Exec("DELETE FROM inventory_stocks WHERE id = $1", stockID)
+	} else {
+		_, err = tx.Exec("UPDATE inventory_stocks SET qty = qty - $1 WHERE id = $2", qtyToPick, stockID)
+	}
+	if err != nil {
+		return 0, 0, "", err
+	}
+
+	return itemID, binID, batchNo, nil
+}
+
+func (r *Repository) GetPurchaseOrders() ([]PurchaseOrder, error) {
+	rows, err := r.db.Query("SELECT id, po_number, supplier, status FROM purchase_orders ORDER BY id DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []PurchaseOrder
+	for rows.Next() {
+		var po PurchaseOrder
+		if err := rows.Scan(&po.ID, &po.PONumber, &po.Supplier, &po.Status); err != nil {
+			return nil, err
+		}
+		res = append(res, po)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetPurchaseOrderByID(id int) (*PurchaseOrder, error) {
+	var po PurchaseOrder
+	err := r.db.QueryRow("SELECT id, po_number, supplier, status FROM purchase_orders WHERE id = $1", id).
+		Scan(&po.ID, &po.PONumber, &po.Supplier, &po.Status)
+	if err != nil {
+		return nil, err
+	}
+	return &po, nil
+}
+
+func (r *Repository) CreateReceivingLog(tx *sql.Tx, log *ReceivingLog) (int, error) {
+	var id int
+	query := "INSERT INTO receiving_logs (purchase_order_id, operator, received_at) VALUES ($1, $2, $3) RETURNING id"
+	err := tx.QueryRow(query, log.PurchaseOrderID, log.Operator, log.ReceivedAt).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) CreateReceivingItem(tx *sql.Tx, item *ReceivingItem) (int, error) {
+	var id int
+	query := "INSERT INTO receiving_items (receiving_log_id, item_id, bin_id, qty_received, status) VALUES ($1, $2, $3, $4, $5) RETURNING id"
+	err := tx.QueryRow(query, item.ReceivingLogID, item.ItemID, item.BinID, item.QtyReceived, item.Status).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) UpdatePOStatus(tx *sql.Tx, poID int, status string) error {
+	_, err := tx.Exec("UPDATE purchase_orders SET status = $1 WHERE id = $2", status, poID)
+	return err
+}
+
