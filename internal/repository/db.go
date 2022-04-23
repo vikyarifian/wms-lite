@@ -634,3 +634,114 @@ func (r *Repository) UpdatePOStatus(tx *sql.Tx, poID int, status string) error {
 	return err
 }
 
+func (r *Repository) GetStockByID(id int) (*InventoryStock, error) {
+	var s InventoryStock
+	err := r.db.QueryRow("SELECT id, bin_id, item_id, batch_no, qty, status, received_at FROM inventory_stocks WHERE id = $1", id).
+		Scan(&s.ID, &s.BinID, &s.ItemID, &s.BatchNo, &s.Qty, &s.Status, &s.ReceivedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *Repository) AdjustStockStatus(tx *sql.Tx, stockID int, newStatus string) error {
+	_, err := tx.Exec("UPDATE inventory_stocks SET status = $1 WHERE id = $2", newStatus, stockID)
+	return err
+}
+
+func (r *Repository) GetTransferRequests() ([]TransferRequestDetail, error) {
+	query := `
+		SELECT t.id, t.source_warehouse_id, t.target_warehouse_id, t.status, t.pic, t.requested_at,
+		       w1.nama as src_nama, w2.nama as dest_nama
+		FROM transfer_requests t
+		JOIN warehouses w1 ON t.source_warehouse_id = w1.id
+		JOIN warehouses w2 ON t.target_warehouse_id = w2.id
+		ORDER BY t.requested_at DESC
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []TransferRequestDetail
+	for rows.Next() {
+		var tr TransferRequestDetail
+		err := rows.Scan(
+			&tr.ID, &tr.SourceWarehouseID, &tr.TargetWarehouseID, &tr.Status, &tr.PIC, &tr.RequestedAt,
+			&tr.SourceWarehouseName, &tr.TargetWarehouseName,
+		)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, tr)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetTransferRequestByID(id int) (*TransferRequestDetail, error) {
+	query := `
+		SELECT t.id, t.source_warehouse_id, t.target_warehouse_id, t.status, t.pic, t.requested_at,
+		       w1.nama as src_nama, w2.nama as dest_nama
+		FROM transfer_requests t
+		JOIN warehouses w1 ON t.source_warehouse_id = w1.id
+		JOIN warehouses w2 ON t.target_warehouse_id = w2.id
+		WHERE t.id = $1
+	`
+	var tr TransferRequestDetail
+	err := r.db.QueryRow(query, id).Scan(
+		&tr.ID, &tr.SourceWarehouseID, &tr.TargetWarehouseID, &tr.Status, &tr.PIC, &tr.RequestedAt,
+		&tr.SourceWarehouseName, &tr.TargetWarehouseName,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	itemQuery := `
+		SELECT ti.id, ti.transfer_request_id, ti.item_id, ti.qty, i.sku, i.nama, i.unit
+		FROM transfer_items ti
+		JOIN items i ON ti.item_id = i.id
+		WHERE ti.transfer_request_id = $1
+	`
+	rows, err := r.db.Query(itemQuery, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var ti TransferItemWithDetails
+		if err := rows.Scan(&ti.ID, &ti.TransferRequestID, &ti.ItemID, &ti.Qty, &ti.SKU, &ti.ItemNama, &ti.Unit); err != nil {
+			return nil, err
+		}
+		tr.Items = append(tr.Items, ti)
+	}
+
+	return &tr, nil
+}
+
+func (r *Repository) UpdateTransferStatus(tx *sql.Tx, id int, status string) error {
+	_, err := tx.Exec("UPDATE transfer_requests SET status = $1 WHERE id = $2", status, id)
+	return err
+}
+
+func (r *Repository) CreateStockOpname(so *StockOpname) (int, error) {
+	var id int
+	query := "INSERT INTO stock_opnames (warehouse_id, pic, tanggal_opname, status) VALUES ($1, $2, $3, $4) RETURNING id"
+	err := r.db.QueryRow(query, so.WarehouseID, so.PIC, so.TanggalOpname, so.Status).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) CreateStockOpnameWithTx(tx *sql.Tx, so *StockOpname) (int, error) {
+	var id int
+	query := "INSERT INTO stock_opnames (warehouse_id, pic, tanggal_opname, status) VALUES ($1, $2, $3, $4) RETURNING id"
+	err := tx.QueryRow(query, so.WarehouseID, so.PIC, so.TanggalOpname, so.Status).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) CreateOpnameDetail(det *OpnameDetail) error {
+	query := "INSERT INTO opname_details (stock_opname_id, bin_id, item_id, qty_sistem, qty_fisik, selisih) VALUES ($1, $2, $3, $4, $5, $6)"
+	_, err := r.db.Exec(query, det.StockOpnameID, det.BinID, det.ItemID, det.QtySistem, det.QtyFisik, det.Selisih)
+	return err
+}
+
