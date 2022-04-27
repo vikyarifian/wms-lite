@@ -56,3 +56,26 @@ func (r *Repository) GetActiveDraftOpnameByWarehouse(warehouseID int) (*StockOpn
 }
 
 // GetOpnameDetailByID retrieves a single detail line from an opname cycle.
+func (r *Repository) GetOpnameDetailByID(detailID int) (*OpnameDetail, error) {
+	query := `
+		SELECT id, stock_opname_id, bin_id, item_id, qty_sistem, qty_fisik, selisih
+		FROM opname_details
+		WHERE id = $1
+	`
+	var od OpnameDetail
+	err := r.db.QueryRow(query, detailID).Scan(
+		&od.ID,
+		&od.StockOpnameID,
+		&od.BinID,
+		&od.ItemID,
+		&od.QtySistem,
+		&od.QtyFisik,
+		&od.Selisih,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &od, nil
+}
+
+// UpdateOpnameDetailByID updates physical stock count and discrepancy of a specific detail item within a transaction.
