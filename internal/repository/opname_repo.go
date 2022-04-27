@@ -29,3 +29,11 @@ func (r *Repository) GetStockOpnameByID(id int) (*StockOpnameDetail, error) {
 }
 
 // HasActiveDraftOpname checks if there is already an un-reconciled (draft) opname sheet for a warehouse.
+func (r *Repository) HasActiveDraftOpname(warehouseID int) (bool, error) {
+	query := `SELECT EXISTS(SELECT 1 FROM stock_opnames WHERE warehouse_id = $1 AND status = 'draft')`
+	var exists bool
+	err := r.db.QueryRow(query, warehouseID).Scan(&exists)
+	return exists, err
+}
+
+// GetActiveDraftOpnameByWarehouse returns the draft stock opname sheet for the given warehouse, if any.
