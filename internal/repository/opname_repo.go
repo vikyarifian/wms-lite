@@ -37,3 +37,22 @@ func (r *Repository) HasActiveDraftOpname(warehouseID int) (bool, error) {
 }
 
 // GetActiveDraftOpnameByWarehouse returns the draft stock opname sheet for the given warehouse, if any.
+func (r *Repository) GetActiveDraftOpnameByWarehouse(warehouseID int) (*StockOpname, error) {
+	query := `
+		SELECT id, warehouse_id, pic, tanggal_opname, status 
+		FROM stock_opnames 
+		WHERE warehouse_id = $1 AND status = 'draft'
+		LIMIT 1
+	`
+	var s StockOpname
+	err := r.db.QueryRow(query, warehouseID).Scan(&s.ID, &s.WarehouseID, &s.PIC, &s.TanggalOpname, &s.Status)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+// GetOpnameDetailByID retrieves a single detail line from an opname cycle.
