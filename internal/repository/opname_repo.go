@@ -79,3 +79,19 @@ func (r *Repository) GetOpnameDetailByID(detailID int) (*OpnameDetail, error) {
 }
 
 // UpdateOpnameDetailByID updates physical stock count and discrepancy of a specific detail item within a transaction.
+func (r *Repository) UpdateOpnameDetailByID(tx *sql.Tx, detailID int, qtyFisik int, selisih int) error {
+	query := `
+		UPDATE opname_details
+		SET qty_fisik = $1, selisih = $2
+		WHERE id = $3
+	`
+	var err error
+	if tx != nil {
+		_, err = tx.Exec(query, qtyFisik, selisih, detailID)
+	} else {
+		_, err = r.db.Exec(query, qtyFisik, selisih, detailID)
+	}
+	return err
+}
+
+// UpdateOpnameDetailFisik updates physical stock count and discrepancy of a bin and item within an opname cycle.
