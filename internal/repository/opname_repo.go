@@ -111,3 +111,15 @@ func (r *Repository) UpdateOpnameDetailFisik(tx *sql.Tx, opnameID int, binID int
 }
 
 // DeleteStockOpname deletes a draft stock opname sheet and relies on cascading database foreign keys to clean up details.
+func (r *Repository) DeleteStockOpname(tx *sql.Tx, id int) error {
+	query := "DELETE FROM stock_opnames WHERE id = $1 AND status = 'draft'"
+	var err error
+	if tx != nil {
+		_, err = tx.Exec(query, id)
+	} else {
+		_, err = r.db.Exec(query, id)
+	}
+	return err
+}
+
+// GetOpnameSummaryStats aggregates physical count discrepancy statistics for reporting.
