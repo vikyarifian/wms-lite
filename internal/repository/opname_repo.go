@@ -123,3 +123,15 @@ func (r *Repository) DeleteStockOpname(tx *sql.Tx, id int) error {
 }
 
 // GetOpnameSummaryStats aggregates physical count discrepancy statistics for reporting.
+func (r *Repository) GetOpnameSummaryStats(opnameID int) (totalItems int, discrepantItems int, totalSelisih int, err error) {
+	query := `
+		SELECT 
+			COUNT(*),
+			COUNT(CASE WHEN selisih <> 0 THEN 1 END),
+			COALESCE(SUM(ABS(selisih)), 0)
+		FROM opname_details
+		WHERE stock_opname_id = $1
+	`
+	err = r.db.QueryRow(query, opnameID).Scan(&totalItems, &discrepantItems, &totalSelisih)
+	return
+}
