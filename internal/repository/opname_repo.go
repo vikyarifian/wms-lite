@@ -95,3 +95,19 @@ func (r *Repository) UpdateOpnameDetailByID(tx *sql.Tx, detailID int, qtyFisik i
 }
 
 // UpdateOpnameDetailFisik updates physical stock count and discrepancy of a bin and item within an opname cycle.
+func (r *Repository) UpdateOpnameDetailFisik(tx *sql.Tx, opnameID int, binID int, itemID int, qtyFisik int, selisih int) error { 
+	query := `
+		UPDATE opname_details 
+		SET qty_fisik = $1, selisih = $2
+		WHERE stock_opname_id = $3 AND bin_id = $4 AND item_id = $5
+	`
+	var err error
+	if tx != nil {
+		_, err = tx.Exec(query, qtyFisik, selisih, opnameID, binID, itemID)
+	} else {
+		_, err = r.db.Exec(query, qtyFisik, selisih, opnameID, binID, itemID)
+	}
+	return err
+}
+
+// DeleteStockOpname deletes a draft stock opname sheet and relies on cascading database foreign keys to clean up details.
