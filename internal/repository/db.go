@@ -634,3 +634,265 @@ func (r *Repository) UpdatePOStatus(tx *sql.Tx, poID int, status string) error {
 	return err
 }
 
+func (r *Repository) GetStockByID(id int) (*InventoryStock, error) {
+	var s InventoryStock
+	err := r.db.QueryRow("SELECT id, bin_id, item_id, batch_no, qty, status, received_at FROM inventory_stocks WHERE id = $1", id).
+		Scan(&s.ID, &s.BinID, &s.ItemID, &s.BatchNo, &s.Qty, &s.Status, &s.ReceivedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *Repository) AdjustStockStatus(tx *sql.Tx, stockID int, newStatus string) error {
+	_, err := tx.Exec("UPDATE inventory_stocks SET status = $1 WHERE id = $2", newStatus, stockID)
+	return err
+}
+
+func (r *Repository) GetTransferRequests() ([]TransferRequestDetail, error) {
+	query := `
+		SELECT t.id, t.source_warehouse_id, t.target_warehouse_id, t.status, t.pic, t.requested_at,
+		       w1.nama as src_nama, w2.nama as dest_nama
+		FROM transfer_requests t
+		JOIN warehouses w1 ON t.source_warehouse_id = w1.id
+		JOIN warehouses w2 ON t.target_warehouse_id = w2.id
+		ORDER BY t.requested_at DESC
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []TransferRequestDetail
+	for rows.Next() {
+		var tr TransferRequestDetail
+		err := rows.Scan(
+			&tr.ID, &tr.SourceWarehouseID, &tr.TargetWarehouseID, &tr.Status, &tr.PIC, &tr.RequestedAt,
+			&tr.SourceWarehouseName, &tr.TargetWarehouseName,
+		)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, tr)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetTransferRequestByID(id int) (*TransferRequestDetail, error) {
+	query := `
+		SELECT t.id, t.source_warehouse_id, t.target_warehouse_id, t.status, t.pic, t.requested_at,
+		       w1.nama as src_nama, w2.nama as dest_nama
+		FROM transfer_requests t
+		JOIN warehouses w1 ON t.source_warehouse_id = w1.id
+		JOIN warehouses w2 ON t.target_warehouse_id = w2.id
+		WHERE t.id = $1
+	`
+	var tr TransferRequestDetail
+	err := r.db.QueryRow(query, id).Scan(
+		&tr.ID, &tr.SourceWarehouseID, &tr.TargetWarehouseID, &tr.Status, &tr.PIC, &tr.RequestedAt,
+		&tr.SourceWarehouseName, &tr.TargetWarehouseName,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	itemQuery := `
+		SELECT ti.id, ti.transfer_request_id, ti.item_id, ti.qty, i.sku, i.nama, i.unit
+		FROM transfer_items ti
+		JOIN items i ON ti.item_id = i.id
+		WHERE ti.transfer_request_id = $1
+	`
+	rows, err := r.db.Query(itemQuery, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var ti TransferItemWithDetails
+		if err := rows.Scan(&ti.ID, &ti.TransferRequestID, &ti.ItemID, &ti.Qty, &ti.SKU, &ti.ItemNama, &ti.Unit); err != nil {
+			return nil, err
+		}
+		tr.Items = append(tr.Items, ti)
+	}
+
+	return &tr, nil
+}
+
+func (r *Repository) UpdateTransferStatus(tx *sql.Tx, id int, status string) error {
+	_, err := tx.Exec("UPDATE transfer_requests SET status = $1 WHERE id = $2", status, id)
+	return err
+}
+
+func (r *Repository) CreateStockOpname(so *StockOpname) (int, error) {
+	var id int
+	query := "INSERT INTO stock_opnames (warehouse_id, pic, tanggal_opname, status) VALUES ($1, $2, $3, $4) RETURNING id"
+	err := r.db.QueryRow(query, so.WarehouseID, so.PIC, so.TanggalOpname, so.Status).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) CreateStockOpnameWithTx(tx *sql.Tx, so *StockOpname) (int, error) {
+	var id int
+	query := "INSERT INTO stock_opnames (warehouse_id, pic, tanggal_opname, status) VALUES ($1, $2, $3, $4) RETURNING id"
+	err := tx.QueryRow(query, so.WarehouseID, so.PIC, so.TanggalOpname, so.Status).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) CreateOpnameDetail(det *OpnameDetail) error {
+	query := "INSERT INTO opname_details (stock_opname_id, bin_id, item_id, qty_sistem, qty_fisik, selisih) VALUES ($1, $2, $3, $4, $5, $6)"
+	_, err := r.db.Exec(query, det.StockOpnameID, det.BinID, det.ItemID, det.QtySistem, det.QtyFisik, det.Selisih)
+	return err
+}
+
+func (r *Repository) CreateOpnameDetailWithTx(tx *sql.Tx, det *OpnameDetail) error {
+	query := "INSERT INTO opname_details (stock_opname_id, bin_id, item_id, qty_sistem, qty_fisik, selisih) VALUES ($1, $2, $3, $4, $5, $6)"
+	_, err := tx.Exec(query, det.StockOpnameID, det.BinID, det.ItemID, det.QtySistem, det.QtyFisik, det.Selisih)
+	return err
+}
+
+func (r *Repository) GetStockOpnames() ([]StockOpnameDetail, error) {
+	query := `
+		SELECT s.id, s.warehouse_id, s.pic, s.tanggal_opname, s.status, w.nama
+		FROM stock_opnames s
+		JOIN warehouses w ON s.warehouse_id = w.id
+		ORDER BY s.tanggal_opname DESC
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []StockOpnameDetail
+	for rows.Next() {
+		var s StockOpnameDetail
+		err := rows.Scan(&s.ID, &s.WarehouseID, &s.PIC, &s.TanggalOpname, &s.Status, &s.WarehouseNama)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, s)
+	}
+	return res, nil
+}
+
+func (r *Repository) GetOpnameDetails(soID int) ([]OpnameDetailWithNames, error) {
+	query := `
+		SELECT od.id, od.stock_opname_id, od.bin_id, od.item_id, od.qty_sistem, od.qty_fisik, od.selisih,
+		       b.kode_bin, i.sku, i.nama, i.unit
+		FROM opname_details od
+		JOIN bins b ON od.bin_id = b.id
+		JOIN items i ON od.item_id = i.id
+		WHERE od.stock_opname_id = $1
+		ORDER BY b.kode_bin, i.nama
+	`
+	rows, err := r.db.Query(query, soID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []OpnameDetailWithNames
+	for rows.Next() {
+		var d OpnameDetailWithNames
+		err := rows.Scan(
+			&d.ID, &d.StockOpnameID, &d.BinID, &d.ItemID, &d.QtySistem, &d.QtyFisik, &d.Selisih,
+			&d.KodeBin, &d.SKU, &d.ItemNama, &d.Unit,
+		)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, d)
+	}
+	return res, nil
+}
+
+func (r *Repository) UpdateStockOpnameStatusWithTx(tx *sql.Tx, id int, status string) error {
+	_, err := tx.Exec("UPDATE stock_opnames SET status = $1 WHERE id = $2", status, id)
+	return err
+}
+
+func (r *Repository) UpdateInventoryStockQtyDirectly(tx *sql.Tx, binID, itemID int, qty int) error { 
+	_, err := tx.Exec("DELETE FROM inventory_stocks WHERE bin_id = $1 AND item_id = $2 AND status = 'available'", binID, itemID)
+	if err != nil {
+		return err
+	}
+
+	if qty > 0 {
+		_, err = tx.Exec(`
+			INSERT INTO inventory_stocks (bin_id, item_id, batch_no, qty, status, received_at)
+			VALUES ($1, $2, 'OPNAME-ADJ', $3, 'available', $4)`,
+			binID, itemID, qty, time.Now())
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Repository) GetSystemStocksForWarehouse(warehouseID int) ([]SystemStockForOpname, error) {
+	query := `
+		SELECT b.id, s.item_id, COALESCE(SUM(s.qty), 0)
+		FROM bins b
+		JOIN racks r ON b.rack_id = r.id
+		LEFT JOIN inventory_stocks s ON s.bin_id = b.id AND s.status = 'available'
+		WHERE r.warehouse_id = $1
+		GROUP BY b.id, s.item_id
+	`
+	rows, err := r.db.Query(query, warehouseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []SystemStockForOpname
+	for rows.Next() {
+		var s SystemStockForOpname
+		var itemID sql.NullInt64
+		if err := rows.Scan(&s.BinID, &itemID, &s.QtySistem); err != nil {
+			return nil, err
+		}
+		if itemID.Valid {
+			s.ItemID = int(itemID.Int64)
+			res = append(res, s)
+		}
+	}
+	return res, nil
+}
+
+func (r *Repository) CreateStockMovement(tx *sql.Tx, sm *StockMovement) error {
+	query := `INSERT INTO stock_movements (item_id, src_bin_id, dest_bin_id, qty, tipe_mutasi, operator, created_at)
+	          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`
+	return tx.QueryRow(query, sm.ItemID, sm.SrcBinID, sm.DestBinID, sm.Qty, sm.TipeMutasi, sm.Operator, sm.CreatedAt).Scan(&sm.ID)
+}
+
+func (r *Repository) GetStockMovements() ([]StockMovementWithDetails, error) {
+	query := `
+		SELECT sm.id, sm.item_id, sm.src_bin_id, sm.dest_bin_id, sm.qty, sm.tipe_mutasi, sm.operator, sm.created_at,
+		       i.nama, i.sku, b1.kode_bin as src_kode, b2.kode_bin as dest_kode
+		FROM stock_movements sm
+		JOIN items i ON sm.item_id = i.id
+		LEFT JOIN bins b1 ON sm.src_bin_id = b1.id
+		LEFT JOIN bins b2 ON sm.dest_bin_id = b2.id
+		ORDER BY sm.created_at DESC
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []StockMovementWithDetails
+	for rows.Next() {
+		var sm StockMovementWithDetails
+		err := rows.Scan(
+			&sm.ID, &sm.ItemID, &sm.SrcBinID, &sm.DestBinID, &sm.Qty, &sm.TipeMutasi, &sm.Operator, &sm.CreatedAt,
+			&sm.ItemNama, &sm.SKU, &sm.SrcBinKode, &sm.DestBinKode,
+		)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, sm)
+	}
+	return res, nil
+}
