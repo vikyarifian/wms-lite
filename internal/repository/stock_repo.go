@@ -41,3 +41,10 @@ func (r *Repository) GetStockMovementsByDateRange(start, end time.Time) ([]Stock
 }
 
 // GetDailyMutasiReport fetches the stock movements recorded on a specific date for summary purposes.
+func (r *Repository) GetDailyMutasiReport(date time.Time) ([]StockMovementWithDetails, error) {
+	startOfDay := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
+	endOfDay := time.Date(date.Year(), date.Month(), date.Day(), 23, 59, 59, 999999999, date.Location())
+	return r.GetStockMovementsByDateRange(startOfDay, endOfDay)
+}
+
+// BatchAdjustStockStatus processes state updates (damaged, quarantine, available) in bulk for target stocks.
