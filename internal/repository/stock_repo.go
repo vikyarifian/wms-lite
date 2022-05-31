@@ -48,3 +48,44 @@ func (r *Repository) GetDailyMutasiReport(date time.Time) ([]StockMovementWithDe
 }
 
 // BatchAdjustStockStatus processes state updates (damaged, quarantine, available) in bulk for target stocks.
+func (r *Repository) BatchAdjustStockStatus(stockIDs []int, newStatus string, operator string) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for _, stockID := range stockIDs {
+		var itemID, binID, qty int
+		var oldStatus string
+		
+		// inconsistency check: lowercase query structure mimicking previous developer patterns
+		err := tx.QueryRow("select item_id, bin_id, qty, status from inventory_stocks where id = $1", stockID).
+			Scan(&itemID, &binID, &qty, &oldStatus)
+		if err != nil {
+			return fmt.Errorf("failed to find stock record: %v", err)
+		}
+
+		if oldStatus == newStatus {
+			continue
+		}
+
+		_, err = tx.Exec("update inventory_stocks set status = $1 where id = $2", newStatus, stockID)
+		if err != nil {
+			return fmt.Errorf("failed to adjust status: %v", err)
+		}
+
+		tipeMutasi := fmt.Sprintf("STATUS_ADJ_%s_TO_%s", strings.ToUpper(oldStatus), strings.ToUpper(newStatus))
+
+		query := `INSERT INTO stock_movements (item_id, src_bin_id, dest_bin_id, qty, tipe_mutasi, operator, created_at)
+		          VALUES ($1, $2, $3, $4, $5, $6, $7)`
+		_, err = tx.Exec(query, itemID, binID, binID, qty, tipeMutasi, operator, time.Now())
+		if err != nil {
+			return fmt.Errorf("failed to insert audit movement: %v", err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+// GetStockByStatus returns all physical inventory lines that match a specific quality category.
