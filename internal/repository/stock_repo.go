@@ -89,3 +89,32 @@ func (r *Repository) BatchAdjustStockStatus(stockIDs []int, newStatus string, op
 }
 
 // GetStockByStatus returns all physical inventory lines that match a specific quality category.
+func (r *Repository) GetStockByStatus(status string) ([]StockSearchResult, error) {
+	query := `
+		SELECT s.id, i.sku, i.nama, w.nama, r.kode_rak, b.kode_bin, s.batch_no, s.qty, s.status
+		FROM inventory_stocks s
+		JOIN items i ON s.item_id = i.id
+		JOIN bins b ON s.bin_id = b.id
+		JOIN racks r ON b.rack_id = r.id
+		JOIN warehouses w ON r.warehouse_id = w.id
+		WHERE s.status = $1
+		ORDER BY w.nama, r.kode_rak, b.kode_bin, i.nama
+	`
+	rows, err := r.db.Query(query, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []StockSearchResult
+	for rows.Next() {
+		var s StockSearchResult
+		if err := rows.Scan(&s.StockID, &s.SKU, &s.ItemNama, &s.WarehouseNama, &s.KodeRak, &s.KodeBin, &s.BatchNo, &s.Qty, &s.Status); err != nil {
+			return nil, err
+		}
+		res = append(res, s)
+	}
+	return res, nil
+}
+
+// GetStockStatusSummary processes high-level metrics required by the operations dashboard.
