@@ -118,3 +118,32 @@ func (r *Repository) GetStockByStatus(status string) ([]StockSearchResult, error
 }
 
 // GetStockStatusSummary processes high-level metrics required by the operations dashboard.
+func (r *Repository) GetStockStatusSummary() (map[string]int, error) {
+	query := `
+		SELECT status, COALESCE(SUM(qty), 0)
+		FROM inventory_stocks
+		GROUP BY status
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := map[string]int{
+		"available":  0,
+		"damaged":    0,
+		"quarantine": 0,
+	}
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return nil, err
+		}
+		res[status] = count
+	}
+	return res, nil
+}
+
+// GetTotalCounts provides general inventory entity statistics.
