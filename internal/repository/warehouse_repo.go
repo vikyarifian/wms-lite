@@ -17,3 +17,15 @@ type WarehouseCapacitySummary struct {
 }
 
 // BinLabelData represents detailed bin information for printable layout views.
+type BinLabelData struct {
+	BinID           int
+	KodeBin         string
+	KodeRak         string
+	Zona            string
+	WarehouseNama   string
+	WarehouseLokasi string
+	VolumeMaksM3    float64
+	VolumeTerisiM3  float64
+}
+
+// BinInventoryStock represents a detailed stock breakdown inside a specific bin.
