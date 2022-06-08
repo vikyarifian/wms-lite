@@ -147,3 +147,19 @@ func (r *Repository) GetStockStatusSummary() (map[string]int, error) {
 }
 
 // GetTotalCounts provides general inventory entity statistics.
+func (r *Repository) GetTotalCounts() (items int, warehouses int, racks int, bins int, err error) {
+	err = r.db.QueryRow("SELECT COUNT(*) FROM items").Scan(&items)
+	if err != nil {
+		return
+	}
+	err = r.db.QueryRow("SELECT COUNT(*) FROM warehouses").Scan(&warehouses)
+	if err != nil {
+		return
+	}
+	err = r.db.QueryRow("SELECT COUNT(*) FROM racks").Scan(&racks)
+	if err != nil {
+		return
+	}
+	err = r.db.QueryRow("SELECT COUNT(*) FROM bins").Scan(&bins)
+	return
+}
