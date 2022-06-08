@@ -89,3 +89,77 @@ func (r *Repository) BatchAdjustStockStatus(stockIDs []int, newStatus string, op
 }
 
 // GetStockByStatus returns all physical inventory lines that match a specific quality category.
+func (r *Repository) GetStockByStatus(status string) ([]StockSearchResult, error) {
+	query := `
+		SELECT s.id, i.sku, i.nama, w.nama, r.kode_rak, b.kode_bin, s.batch_no, s.qty, s.status
+		FROM inventory_stocks s
+		JOIN items i ON s.item_id = i.id
+		JOIN bins b ON s.bin_id = b.id
+		JOIN racks r ON b.rack_id = r.id
+		JOIN warehouses w ON r.warehouse_id = w.id
+		WHERE s.status = $1
+		ORDER BY w.nama, r.kode_rak, b.kode_bin, i.nama
+	`
+	rows, err := r.db.Query(query, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var res []StockSearchResult
+	for rows.Next() {
+		var s StockSearchResult
+		if err := rows.Scan(&s.StockID, &s.SKU, &s.ItemNama, &s.WarehouseNama, &s.KodeRak, &s.KodeBin, &s.BatchNo, &s.Qty, &s.Status); err != nil {
+			return nil, err
+		}
+		res = append(res, s)
+	}
+	return res, nil
+}
+
+// GetStockStatusSummary processes high-level metrics required by the operations dashboard.
+func (r *Repository) GetStockStatusSummary() (map[string]int, error) {
+	query := `
+		SELECT status, COALESCE(SUM(qty), 0)
+		FROM inventory_stocks
+		GROUP BY status
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := map[string]int{
+		"available":  0,
+		"damaged":    0,
+		"quarantine": 0,
+	}
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return nil, err
+		}
+		res[status] = count
+	}
+	return res, nil
+}
+
+// GetTotalCounts provides general inventory entity statistics.
+func (r *Repository) GetTotalCounts() (items int, warehouses int, racks int, bins int, err error) {
+	err = r.db.QueryRow("SELECT COUNT(*) FROM items").Scan(&items)
+	if err != nil {
+		return
+	}
+	err = r.db.QueryRow("SELECT COUNT(*) FROM warehouses").Scan(&warehouses)
+	if err != nil {
+		return
+	}
+	err = r.db.QueryRow("SELECT COUNT(*) FROM racks").Scan(&racks)
+	if err != nil {
+		return
+	}
+	err = r.db.QueryRow("SELECT COUNT(*) FROM bins").Scan(&bins)
+	return
+}
