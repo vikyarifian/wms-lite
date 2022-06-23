@@ -29,3 +29,17 @@ type BinLabelData struct {
 }
 
 // BinInventoryStock represents a detailed stock breakdown inside a specific bin.
+type BinInventoryStock struct {
+	StockID    int
+	ItemID     int
+	SKU        string
+	Nama       string
+	Kategori   string
+	Unit       string
+	BatchNo    string
+	Qty        int
+	Status     string
+	ReceivedAt time.Time
+}
+
+// GetWarehouseCapacitySummaries retrieves operational summaries and capacity for all warehouses.
