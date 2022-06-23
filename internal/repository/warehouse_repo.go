@@ -43,3 +43,37 @@ type BinInventoryStock struct {
 }
 
 // GetWarehouseCapacitySummaries retrieves operational summaries and capacity for all warehouses.
+func (r *Repository) GetWarehouseCapacitySummaries() ([]WarehouseCapacitySummary, error) {
+	query := `
+		select 
+			w.id, 
+			w.nama, 
+			count(distinct r.id) as total_racks,
+			count(distinct b.id) as total_bins,
+			coalesce(sum(b.volume_maks_m3), 0) as total_volume,
+			coalesce(sum(b.volume_terisi_m3), 0) as used_volume
+		from warehouses w
+		left join racks r on r.warehouse_id = w.id
+		left join bins b on b.rack_id = r.id
+		group by w.id, w.nama
+		order by w.id
+	`
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get warehouse summaries: %v", err)
+	}
+	defer rows.Close()
+
+	var summaries []WarehouseCapacitySummary
+	for rows.Next() {
+		var s WarehouseCapacitySummary
+		err := rows.Scan(&s.WarehouseID, &s.WarehouseNama, &s.TotalRacks, &s.TotalBins, &s.TotalVolume, &s.UsedVolume)
+		if err != nil {
+			return nil, fmt.Errorf("failed scanning warehouse summary: %v", err)
+		}
+		summaries = append(summaries, s)
+	}
+	return summaries, nil
+}
+
+// GetBinLabelData retrieves detail information for a single bin to be printed on tags or labels.
