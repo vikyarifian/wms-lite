@@ -77,3 +77,37 @@ func (r *Repository) GetWarehouseCapacitySummaries() ([]WarehouseCapacitySummary
 }
 
 // GetBinLabelData retrieves detail information for a single bin to be printed on tags or labels.
+func (r *Repository) GetBinLabelData(binID int) (*BinLabelData, error) {
+	query := `
+		select 
+			b.id, 
+			b.kode_bin, 
+			r.kode_rak, 
+			r.zona, 
+			w.nama, 
+			w.lokasi,
+			b.volume_maks_m3, 
+			b.volume_terisi_m3
+		from bins b
+		join racks r on b.rack_id = r.id
+		join warehouses w on r.warehouse_id = w.id
+		where b.id = $1
+	`
+	var data BinLabelData
+	err := r.db.QueryRow(query, binID).Scan(
+		&data.BinID,
+		&data.KodeBin,
+		&data.KodeRak,
+		&data.Zona,
+		&data.WarehouseNama,
+		&data.WarehouseLokasi,
+		&data.VolumeMaksM3,
+		&data.VolumeTerisiM3,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &data, nil
+}
+
+// GetInventoryByBin returns the current inventory item details located inside a physical bin.
