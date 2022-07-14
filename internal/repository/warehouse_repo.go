@@ -111,3 +111,51 @@ func (r *Repository) GetBinLabelData(binID int) (*BinLabelData, error) {
 }
 
 // GetInventoryByBin returns the current inventory item details located inside a physical bin.
+func (r *Repository) GetInventoryByBin(binID int) ([]BinInventoryStock, error) {
+	query := `
+		select 
+			s.id, 
+			s.item_id, 
+			i.sku, 
+			i.nama, 
+			i.kategori, 
+			i.unit, 
+			s.batch_no, 
+			s.qty, 
+			s.status, 
+			s.received_at
+		from inventory_stocks s
+		join items i on s.item_id = i.id
+		where s.bin_id = $1
+		order by s.received_at asc
+	`
+	rows, err := r.db.Query(query, binID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stocks []BinInventoryStock
+	for rows.Next() {
+		var s BinInventoryStock
+		err := rows.Scan(
+			&s.StockID,
+			&s.ItemID,
+			&s.SKU,
+			&s.Nama,
+			&s.Kategori,
+			&s.Unit,
+			&s.BatchNo,
+			&s.Qty,
+			&s.Status,
+			&s.ReceivedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		stocks = append(stocks, s)
+	}
+	return stocks, nil
+}
+
+// GetBinByCodeAndWarehouse locates a bin based on warehouse context and string code input.
