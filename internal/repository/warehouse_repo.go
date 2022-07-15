@@ -159,3 +159,17 @@ func (r *Repository) GetInventoryByBin(binID int) ([]BinInventoryStock, error) {
 }
 
 // GetBinByCodeAndWarehouse locates a bin based on warehouse context and string code input.
+func (r *Repository) GetBinByCodeAndWarehouse(warehouseID int, kodeBin string) (*Bin, error) {
+	query := `
+		select b.id, b.rack_id, b.kode_bin, b.volume_maks_m3, b.volume_terisi_m3
+		from bins b
+		join racks r on b.rack_id = r.id
+		where r.warehouse_id = $1 and b.kode_bin = $2
+	`
+	var b Bin
+	err := r.db.QueryRow(query, warehouseID, kodeBin).Scan(&b.ID, &b.RackID, &b.KodeBin, &b.VolumeMaksM3, &b.VolumeTerisiM3)
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
