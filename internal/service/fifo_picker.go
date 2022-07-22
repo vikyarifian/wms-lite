@@ -559,3 +559,18 @@ func (s *Service) GetWarehouseCapacitySummaries() ([]repository.WarehouseCapacit
 }
 
 // GetWarehouseDetail maps individual facility parameters.
+func (s *Service) GetWarehouseDetail(id int) (*repository.WarehouseDetail, error) {
+	return s.repo.GetWarehouseDetail(id)
+}
+
+// GetBinLabelData collects label metrics for physical prints.
+func (s *Service) GetBinLabelData(binID int) (*repository.BinLabelData, error) {
+	return s.repo.GetBinLabelData(binID)
+}
+
+// GetInventoryByBin locates item instances inside a slot.
+func (s *Service) GetInventoryByBin(binID int) ([]repository.BinInventoryStock, error) {
+	return s.repo.GetInventoryByBin(binID)
+}
+
+// GetPurchaseOrders gets lists of inbound expectations.
