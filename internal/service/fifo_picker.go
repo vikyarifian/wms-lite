@@ -539,3 +539,23 @@ func (s *Service) GetLowStockAlerts() ([]repository.LowStockAlert, error) {
 }
 
 // GetStockStatusSummary returns general stock distribution counts.
+func (s *Service) GetStockStatusSummary() (map[string]int, error) {
+	return s.repo.GetStockStatusSummary()
+}
+
+// GetTotalCounts yields high-level general metadata quantities.
+func (s *Service) GetTotalCounts() (items int, warehouses int, racks int, bins int, err error) {
+	return s.repo.GetTotalCounts()
+}
+
+// GetWarehouses maps base operational centers.
+func (s *Service) GetWarehouses() ([]repository.Warehouse, error) {
+	return s.repo.GetWarehouses()
+}
+
+// GetWarehouseCapacitySummaries retrieves layouts for mapping modules.
+func (s *Service) GetWarehouseCapacitySummaries() ([]repository.WarehouseCapacitySummary, error) {
+	return s.repo.GetWarehouseCapacitySummaries()
+}
+
+// GetWarehouseDetail maps individual facility parameters.
