@@ -389,3 +389,138 @@ func (s *Service) CompleteTransferRequest(id int, operator string, targetBinID i
 }
 
 // CreateStockOpname initiates a warehouse stock opname counting audit sheet populate process.
+func (s *Service) CreateStockOpname(warehouseID int, pic string) (int, error) {
+	exists, err := s.repo.HasActiveDraftOpname(warehouseID)
+	if err != nil {
+		return 0, err
+	}
+	if exists {
+		return 0, fmt.Errorf("an active draft stock opname already exists for this warehouse")
+	}
+
+	systemStocks, err := s.repo.GetSystemStocksForWarehouse(warehouseID)
+	if err != nil {
+		return 0, err
+	}
+
+	so := &repository.StockOpname{
+		WarehouseID:   warehouseID,
+		PIC:           pic,
+		TanggalOpname: time.Now(),
+		Status:        "draft",
+	}
+
+	var soID int
+	err = s.repo.WithTx(func(tx *sql.Tx) error {
+		id, err := s.repo.CreateStockOpnameWithTx(tx, so)
+		if err != nil {
+			return err
+		}
+		soID = id
+
+		for _, ss := range systemStocks {
+			detail := &repository.OpnameDetail{
+				StockOpnameID: soID,
+				BinID:         ss.BinID,
+				ItemID:        ss.ItemID,
+				QtySistem:     ss.QtySistem,
+				QtyFisik:      ss.QtySistem,
+				Selisih:       0,
+			}
+			err = s.repo.CreateOpnameDetailWithTx(tx, detail)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	if err != nil {
+		return 0, err
+	}
+
+	return soID, nil
+}
+
+// VerifyOpnameDetail logs physical count checks and computes real-time discrepancy parameters.
+func (s *Service) VerifyOpnameDetail(detailID int, qtyFisik int) error {
+	od, err := s.repo.GetOpnameDetailByID(detailID)
+	if err != nil {
+		return err
+	}
+
+	selisih := qtyFisik - od.QtySistem
+	return s.repo.WithTx(func(tx *sql.Tx) error {
+		return s.repo.UpdateOpnameDetailByID(tx, detailID, qtyFisik, selisih)
+	})
+}
+
+// ReconcileStockOpname closes the physical stock opname sheet and creates systemic audit adjustment records.
+func (s *Service) ReconcileStockOpname(opnameID int, operator string) error {
+	so, err := s.repo.GetStockOpnameByID(opnameID)
+	if err != nil {
+		return err
+	}
+
+	if so.Status != "draft" {
+		return fmt.Errorf("cannot reconcile stock opname that is already in status: %s", so.Status)
+	}
+
+	details, err := s.repo.GetOpnameDetails(opnameID)
+	if err != nil {
+		return err
+	}
+
+	return s.repo.WithTx(func(tx *sql.Tx) error {
+		for _, d := range details {
+			if d.Selisih != 0 {
+				err = s.repo.UpdateInventoryStockQtyDirectly(tx, d.BinID, d.ItemID, d.QtyFisik)
+				if err != nil {
+					return fmt.Errorf("failed to update physical stock layouts: %v", err)
+				}
+
+				err = s.repo.UpdateBinVolume(tx, d.BinID, float64(d.Selisih)*0.01)
+				if err != nil {
+					return fmt.Errorf("failed to update bin volume: %v", err)
+				}
+
+				tipeMutasi := "OPNAME_ADJUST_UP"
+				localBinID := d.BinID
+				var srcBin *int = nil
+				var destBin *int = &localBinID
+				qtyMovement := d.Selisih
+
+				if d.Selisih < 0 {
+					tipeMutasi = "OPNAME_ADJUST_DOWN"
+					srcBin = &localBinID
+					destBin = nil
+					qtyMovement = -d.Selisih
+				}
+
+				sm := &repository.StockMovement{
+					ItemID:     d.ItemID,
+					SrcBinID:   srcBin,
+					DestBinID:  destBin,
+					Qty:        qtyMovement,
+					TipeMutasi: tipeMutasi,
+					Operator:   operator,
+					CreatedAt:  time.Now(),
+				}
+
+				err = s.repo.CreateStockMovement(tx, sm)
+				if err != nil {
+					return fmt.Errorf("failed to create stock movement: %v", err)
+				}
+			}
+		}
+
+		return s.repo.UpdateStockOpnameStatusWithTx(tx, opnameID, "reconciled")
+	})
+}
+
+// SearchStocks executes HTMX real-time query interface queries.
+func (s *Service) SearchStocks(query string) ([]repository.StockSearchResult, error) {
+	return s.repo.SearchStocks(query)
+}
+
+// GetDailyMutasiReport retrieves movements for daily reporting parameters.
