@@ -225,3 +225,167 @@ func (s *Service) ReceiveGoods(poID int, operator string, items []ReceivingItemI
 }
 
 // CreateTransferRequest submits an internal warehouse-to-warehouse stock relocation intent utilizing UnitOfWork.
+func (s *Service) CreateTransferRequest(sourceWH, targetWH int, pic string, items []TransferItemInput) (int, error) {
+	if len(items) == 0 {
+		return 0, fmt.Errorf("transfer items cannot be empty")
+	}
+
+	uow, err := s.repo.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer uow.Rollback()
+
+	req := &repository.TransferRequest{
+		SourceWarehouseID: sourceWH,
+		TargetWarehouseID: targetWH,
+		Status:            "pending",
+		PIC:               pic,
+		RequestedAt:       time.Now(),
+	}
+
+	reqID, err := uow.CreateTransferRequest(req)
+	if err != nil {
+		return 0, fmt.Errorf("failed to save transfer request header: %v", err)
+	}
+
+	for _, item := range items {
+		ti := &repository.TransferItem{
+			TransferRequestID: reqID,
+			ItemID:            item.ItemID,
+			Qty:               item.Qty,
+		}
+		_, err = uow.CreateTransferItem(ti)
+		if err != nil {
+			return 0, fmt.Errorf("failed to register transfer request row: %v", err)
+		}
+	}
+
+	if err := uow.Commit(); err != nil {
+		return 0, err
+	}
+
+	return reqID, nil
+}
+
+// ApproveTransferRequest transitions pending request status so it is ready for execution dispatching.
+func (s *Service) ApproveTransferRequest(id int) error { 
+	return s.repo.WithTx(func(tx *sql.Tx) error {
+		return s.repo.UpdateTransferStatus(tx, id, "approved")
+	})
+}
+
+// CompleteTransferRequest completes transfer and mutates stock location from source to destination warehouses.
+func (s *Service) CompleteTransferRequest(id int, operator string, targetBinID int) error {
+	tr, err := s.repo.GetTransferRequestByID(id)
+	if err != nil {
+		return err
+	}
+
+	if tr.Status != "approved" {
+		return fmt.Errorf("cannot complete transfer request in status: %s", tr.Status)
+	}
+
+	bins, err := s.repo.GetBinsByWarehouse(tr.TargetWarehouseID)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, b := range bins {
+		if b.ID == targetBinID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("target bin %d does not belong to target warehouse %d", targetBinID, tr.TargetWarehouseID)
+	}
+
+	return s.repo.WithTx(func(tx *sql.Tx) error {
+		for _, item := range tr.Items {
+			// Fetch suggestions specifically for the source warehouse to avoid global stock limit/filtering issues
+			filtered, err := s.repo.GetFIFOPickingSuggestionsByWarehouseWithTx(tx, item.ItemID, tr.SourceWarehouseName)
+			if err != nil {
+				return err
+			}
+
+			totalAvailable := 0
+			for _, f := range filtered {
+				totalAvailable += f.Qty
+			}
+
+			if totalAvailable < item.Qty {
+				return fmt.Errorf("insufficient stock in source '%s' for SKU %s", tr.SourceWarehouseName, item.SKU)
+			}
+
+			remaining := item.Qty
+			for _, sugg := range filtered { 
+				if remaining <= 0 {
+					break
+				}
+
+				qtyToPick := sugg.Qty
+				if qtyToPick > remaining {
+					qtyToPick = remaining
+				}
+
+				_, srcBinID, batchNo, err := s.repo.DispatchStock(tx, sugg.StockID, qtyToPick)
+				if err != nil {
+					return err
+				}
+
+				err = s.repo.UpdateBinVolume(tx, srcBinID, -float64(qtyToPick)*0.01)
+				if err != nil {
+					return err
+				}
+
+				var targetStockID int
+				err = tx.QueryRow(`
+					SELECT id FROM inventory_stocks 
+					WHERE bin_id = $1 AND item_id = $2 AND batch_no = $3 AND status = $4`,
+					targetBinID, item.ItemID, batchNo, sugg.Status).Scan(&targetStockID)
+
+				if err == sql.ErrNoRows {
+					_, err = tx.Exec(`
+						INSERT INTO inventory_stocks (bin_id, item_id, batch_no, qty, status, received_at)
+						VALUES ($1, $2, $3, $4, $5, $6)`,
+						targetBinID, item.ItemID, batchNo, qtyToPick, sugg.Status, time.Now())
+				} else if err == nil {
+					_, err = tx.Exec("UPDATE inventory_stocks SET qty = qty + $1 WHERE id = $2", qtyToPick, targetStockID)
+				}
+
+				if err != nil {
+					return fmt.Errorf("failed to load stock to target: %v", err)
+				}
+
+				err = s.repo.UpdateBinVolume(tx, targetBinID, float64(qtyToPick)*0.01)
+				if err != nil {
+					return err
+				}
+
+				localSrcBinID := srcBinID
+				localTargetBinID := targetBinID
+				sm := &repository.StockMovement{
+					ItemID:     item.ItemID,
+					SrcBinID:   &localSrcBinID,
+					DestBinID:  &localTargetBinID,
+					Qty:        qtyToPick,
+					TipeMutasi: "MUTASI",
+					Operator:   operator,
+					CreatedAt:  time.Now(),
+				}
+
+				err = s.repo.CreateStockMovement(tx, sm)
+				if err != nil {
+					return err
+				}
+
+				remaining -= qtyToPick
+			}
+		}
+
+		return s.repo.UpdateTransferStatus(tx, id, "completed")
+	})
+}
+
+// CreateStockOpname initiates a warehouse stock opname counting audit sheet populate process.
