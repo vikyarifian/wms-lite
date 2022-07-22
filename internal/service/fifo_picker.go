@@ -524,3 +524,18 @@ func (s *Service) SearchStocks(query string) ([]repository.StockSearchResult, er
 }
 
 // GetDailyMutasiReport retrieves movements for daily reporting parameters.
+func (s *Service) GetDailyMutasiReport(date time.Time) ([]repository.StockMovementWithDetails, error) {
+	return s.repo.GetDailyMutasiReport(date)
+}
+
+// GetStockMovements returns complete historical trace records.
+func (s *Service) GetStockMovements() ([]repository.StockMovementWithDetails, error) {
+	return s.repo.GetStockMovements()
+}
+
+// GetLowStockAlerts checks product status against lower threshold guidelines.
+func (s *Service) GetLowStockAlerts() ([]repository.LowStockAlert, error) {
+	return s.repo.GetLowStockAlerts()
+}
+
+// GetStockStatusSummary returns general stock distribution counts.
