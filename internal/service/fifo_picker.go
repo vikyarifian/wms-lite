@@ -574,3 +574,23 @@ func (s *Service) GetInventoryByBin(binID int) ([]repository.BinInventoryStock, 
 }
 
 // GetPurchaseOrders gets lists of inbound expectations.
+func (s *Service) GetPurchaseOrders() ([]repository.PurchaseOrder, error) {
+	return s.repo.GetPurchaseOrders()
+}
+
+// GetPurchaseOrderByID details particular records.
+func (s *Service) GetPurchaseOrderByID(id int) (*repository.PurchaseOrder, error) {
+	return s.repo.GetPurchaseOrderByID(id)
+}
+
+// GetTransferRequests monitors general pending cross transfer actions.
+func (s *Service) GetTransferRequests() ([]repository.TransferRequestDetail, error) {
+	return s.repo.GetTransferRequests()
+}
+
+// GetTransferRequestByID details an individual transfer row.
+func (s *Service) GetTransferRequestByID(id int) (*repository.TransferRequestDetail, error) {
+	return s.repo.GetTransferRequestByID(id)
+}
+
+// GetStockOpnames retrieves stock opname records list.
