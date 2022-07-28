@@ -594,3 +594,21 @@ func (s *Service) GetTransferRequestByID(id int) (*repository.TransferRequestDet
 }
 
 // GetStockOpnames retrieves stock opname records list.
+func (s *Service) GetStockOpnames() ([]repository.StockOpnameDetail, error) {
+	return s.repo.GetStockOpnames()
+}
+
+// GetOpnameDetails displays verification elements of an ongoing opname.
+func (s *Service) GetOpnameDetails(soID int) ([]repository.OpnameDetailWithNames, error) {
+	return s.repo.GetOpnameDetails(soID)
+}
+
+// GetStockOpnameByID identifies a unique opname check identifier.
+func (s *Service) GetStockOpnameByID(id int) (*repository.StockOpnameDetail, error) {
+	return s.repo.GetStockOpnameByID(id)
+}
+
+// BatchAdjustStockStatus processes status movements across selected stock elements.
+func (s *Service) BatchAdjustStockStatus(stockIDs []int, newStatus string, operator string) error {
+	return s.repo.BatchAdjustStockStatus(stockIDs, newStatus, operator)
+}
