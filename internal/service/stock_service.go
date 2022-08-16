@@ -27,3 +27,15 @@ type RackVisual struct {
 }
 
 // WarehouseVisualLayout represents aggregated capacity and visual metrics for an entire warehouse.
+type WarehouseVisualLayout struct {
+	WarehouseID  int
+	Nama         string
+	Lokasi       string
+	KapasitasM3  float64
+	TotalRacks   int
+	TotalBins    int
+	AverageUsage float64
+	Racks        []RackVisual
+}
+
+// GetWarehouseVisualLayout processes structural data to compute Tailwind styling classes based on actual volume usage.
