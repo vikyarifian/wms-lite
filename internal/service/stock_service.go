@@ -178,3 +178,17 @@ func (s *Service) GenerateMutasiCSV(date time.Time) ([]byte, error) {
 }
 
 // AuthenticateOperator checks static login credentials matching the company operator profiles.
+func (s *Service) AuthenticateOperator(username, password string) (string, error) {
+	if username == "" || password == "" {
+		return "", fmt.Errorf("username dan password tidak boleh kosong")
+	}
+
+	if username == "bambang" && password == "bambang123" {
+		return "Pak Bambang", nil
+	}
+	if username == "admin" && password == "adminwms" {
+		return "Admin Gudang", nil
+	}
+
+	return "", fmt.Errorf("kombinasi username dan password salah")
+}
