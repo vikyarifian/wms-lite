@@ -114,3 +114,67 @@ func (s *Service) GetWarehouseVisualLayout(warehouseID int) (*WarehouseVisualLay
 }
 
 // GenerateMutasiCSV formats daily stock movements of a specific date to direct CSV byte stream.
+func (s *Service) GenerateMutasiCSV(date time.Time) ([]byte, error) {
+	movements, err := s.repo.GetDailyMutasiReport(date)
+	if err != nil {
+		return nil, fmt.Errorf("gagal mengambil laporan mutasi harian: %v", err)
+	}
+
+	buf := new(bytes.Buffer)
+	buf.Write([]byte{0xEF, 0xBB, 0xBF})
+
+	writer := csv.NewWriter(buf)
+	writer.Comma = ';' 
+
+	header := []string{
+		"ID Mutasi",
+		"Waktu",
+		"Operator",
+		"SKU",
+		"Nama Barang",
+		"Tipe Mutasi",
+		"Qty",
+		"Lokasi Bin Asal",
+		"Lokasi Bin Tujuan",
+	}
+	if err := writer.Write(header); err != nil {
+		return nil, err
+	}
+
+	for _, m := range movements {
+		srcBin := "-"
+		if m.SrcBinKode != nil {
+			srcBin = *m.SrcBinKode
+		}
+		destBin := "-"
+		if m.DestBinKode != nil {
+			destBin = *m.DestBinKode
+		}
+
+		formattedTime := m.CreatedAt.In(time.Local).Format("02-01-2006 15:04:05 WIB")
+
+		row := []string{
+			fmt.Sprintf("%d", m.ID),
+			formattedTime,
+			m.Operator,
+			m.SKU,
+			m.ItemNama,
+			m.TipeMutasi,
+			fmt.Sprintf("%d", m.Qty),
+			srcBin,
+			destBin,
+		}
+		if err := writer.Write(row); err != nil {
+			return nil, err
+		}
+	}
+
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return nil, err
+	}
+
+	return buf.Bytes(), nil
+}
+
+// AuthenticateOperator checks static login credentials matching the company operator profiles.
