@@ -1,0 +1,59 @@
+{{define "layout"}}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{block "title" .}}WMS Lite{{end}}</title>
+	<!-- Tailwind CSS 3.0 -->
+	<script src="https://cdn.tailwindcss.com"></script>
+	<!-- HTMX 1.7.0 for AJAX live requests -->
+	<script src="https://unpkg.com/htmx.org@1.7.0"></script>
+	<!-- AlpineJS 3.x for quick interactive modals and dropdowns -->
+	<script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+	<link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body class="bg-slate-100 font-sans">
+	<div class="min-h-screen flex flex-col">
+		<!-- Global Navbar Header -->
+		<header class="bg-slate-800 text-white shadow-md px-6 py-4 flex justify-between items-center">
+			<div class="flex items-center space-x-4">
+				<h1 class="text-xl font-bold tracking-wider">WMS Lite</h1>
+				<span class="bg-slate-700 text-slate-300 text-xs px-2.5 py-1 rounded-md">Gudang Cabang</span>
+			</div>
+			<div class="flex items-center space-x-4">
+				<span class="text-sm text-slate-300">Operator: <strong>{{.Operator}}</strong></span>
+				<a href="/logout" class="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded transition">Keluar</a>
+			</div>
+		</header>
+
+		<!-- Main Layout Area -->
+		<div class="flex-1 flex flex-col md:flex-row">
+			<!-- Sidebar Navigation Menu -->
+			<nav class="w-full md:w-64 bg-white border-r border-slate-200 p-6 space-y-2 shrink-0">
+				<p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Menu Navigasi</p>
+				<a href="/" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-dashboard" .}}{{end}}">Dashboard</a>
+				<a href="/warehouses" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-warehouses" .}}{{end}}">Visualisasi Gudang</a>
+				<a href="/receiving" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-receiving" .}}{{end}}">Inbound (Receiving)</a>
+				<a href="/issuing/fifo-suggestion" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-issuing" .}}{{end}}">Outbound (FIFO Picking)</a>
+				<a href="/transfers" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-transfers" .}}{{end}}">Mutasi Antar Gudang</a>
+				<a href="/opname" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-opname" .}}{{end}}">Stock Opname</a>
+				<a href="/stock/search" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-search" .}}{{end}}">Pencarian Stok</a>
+				<a href="/reports/mutasi" class="flex items-center space-x-2 p-2 rounded-md transition text-slate-700 hover:bg-slate-100 {{block "active-reports" .}}{{end}}">Laporan Harian</a>
+			</nav>
+
+			<!-- Main Content Section Wrapper -->
+			<main class="flex-1 p-8">
+				{{block "content" .}}{{end}}
+			</main>
+			
+			<!-- Global Spinner for HTMX Requests -->
+			<div id="htmx-loader" class="htmx-indicator fixed bottom-4 right-4 bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-lg flex items-center space-x-2 text-xs font-semibold z-50">
+				<div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+				<span>Menghubungkan ke server...</span>
+			</div>
+		</div>
+	</div>
+</body>
+</html>
+{{end}}
